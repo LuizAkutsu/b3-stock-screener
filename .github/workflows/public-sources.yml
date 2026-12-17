@@ -30,7 +30,7 @@ jobs:
         if: github.event_name == 'workflow_dispatch' || github.event.schedule == '45 0 * * 2'
         run: |
           dagster asset materialize -m orchestration.definitions \
-            --select cvm_tickers,cvm_statements,cvm_fii_monthly
+            --select cvm_tickers,cvm_statements,cvm_share_count,cvm_fii_monthly,cvm_fii_registry
       - name: Summary
         if: always()
         run: |
