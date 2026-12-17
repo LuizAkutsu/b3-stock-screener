@@ -85,7 +85,7 @@ def test_b3_trades_export_and_stable_ids_for_real_repeats():
         "Data do Negócio": ["24/11/2026", "24/11/2026"],
         "Tipo de Movimentação": ["Compra", "Compra"],
         "Mercado": ["Mercado Fracionário"] * 2, "Prazo/Vencimento": ["-"] * 2,
-        "Instituição": ["XP"] * 2, "Código de Negociação": ["GXUS11F", "GXUS11F"],
+        "Instituição": [None, None], "Código de Negociação": ["GXUS11F", "GXUS11F"],
         "Quantidade": ["1", "1"], "Preço": ["118,35", "118,35"], "Valor": ["118,35", "118,35"],
     })
     df = investor.parse_trades(raw)

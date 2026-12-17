@@ -81,7 +81,9 @@ def parse_ipe(df: pd.DataFrame) -> pd.DataFrame:
     )
     # A few filings come without a protocol number; give them a stable surrogate built from their content.
     missing = out["protocol"].isna() | (out["protocol"].astype(str).str.strip() == "")
-    surrogate = (out[["cnpj", "ref_date", "category", "subject", "url"]].astype(str).agg("|".join, axis=1)
+    keys = out[["cnpj", "ref_date", "category", "subject", "url"]].apply(
+        lambda r: "|".join("" if pd.isna(x) else str(x) for x in r), axis=1)
+    surrogate = (keys
                  .map(lambda k: "NOPROT-" + hashlib.sha1(k.encode()).hexdigest()[:16]))
     out.loc[missing, "protocol"] = surrogate[missing]
     return out.drop_duplicates(["protocol", "version"])

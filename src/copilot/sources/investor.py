@@ -53,7 +53,7 @@ def _date(series: pd.Series) -> pd.Series:
 
 def _stable_ids(df: pd.DataFrame, key_cols: list[str], prefix: str) -> pd.Series:
     """Deterministic id per row; identical rows on the same day get #1, #2... so real repeats survive."""
-    key = df[key_cols].astype(str).agg("|".join, axis=1)
+    key = df[key_cols].apply(lambda r: "|".join("" if pd.isna(x) else str(x) for x in r), axis=1)
     occurrence = key.groupby(key).cumcount().astype(str)
     return (key + "#" + occurrence).map(lambda k: prefix + hashlib.sha1(k.encode()).hexdigest()[:20])
 
