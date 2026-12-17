@@ -14,6 +14,7 @@ lines as (
             when statement = 'DRE' and account_code = '3.01' then 'revenue'
             when statement = 'DRE' and account_code = '3.05' then 'ebit'
             when statement = 'DRE' and depth = 1 and name like 'lucro%consolidado%' then 'net_income_total'
+            when statement = 'DRE' and account_code = '3.11' then 'net_income_code'
             when statement = 'DRE' and depth = 2 and name like '%controladora%'
                  and name not like '%nao controlador%' then 'net_income_parent'
             when statement = 'DFC' then 'dividends_paid'
@@ -55,7 +56,8 @@ select
     max(case when metric = 'revenue' then value end) as revenue_ttm,
     max(case when metric = 'ebit' then value end) as ebit_ttm,
     coalesce(max(case when metric = 'net_income_parent' then value end),
-             max(case when metric = 'net_income_total' then value end)) as net_income_ttm,
+             max(case when metric = 'net_income_total' then value end),
+             max(case when metric = 'net_income_code' then value end)) as net_income_ttm,
     coalesce(max(case when metric = 'dividends_paid' then value end), 0) as dividends_ttm
 from ttm
 group by cnpj, period_end

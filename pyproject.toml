@@ -17,13 +17,12 @@ dependencies = [
   "urllib3>=2",
   "pyyaml>=6",
   "openpyxl>=3.1",
-  "dbt-duckdb>=1.8",
-  "dagster>=1.8",
-  "dagster-dbt>=0.24",
 ]
 
 [project.optional-dependencies]
 dev = ["pytest>=8", "ruff>=0.5", "dagster-webserver>=1.8"]
+app = ["streamlit>=1.40", "altair>=5"]
+pipeline = ["dbt-duckdb>=1.8", "dagster>=1.8", "dagster-dbt>=0.24"]
 
 [project.scripts]
 copilot = "copilot.cli:main"

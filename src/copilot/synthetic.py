@@ -195,9 +195,9 @@ def _fundamentals(settings: Settings, rng: np.random.Generator, end: date, close
         def flows(doc, ref, frac, growth, _rev=rev, _me=m_ebit, _mn=m_net, _po=payout):
             r = _rev * 1e9 * growth * frac
             jan1 = pd.Timestamp(ref.year, 1, 1)
-            line(doc, "DRE", ref, jan1, "3.01", "Receita", r)
-            line(doc, "DRE", ref, jan1, "3.05", "EBIT", r * _me)
-            line(doc, "DRE", ref, jan1, "3.11", "Lucro", r * _mn)
+            line(doc, "DRE", ref, jan1, "3.01", "Receita de Venda de Bens e/ou Serviços", r)
+            line(doc, "DRE", ref, jan1, "3.05", "Resultado Antes do Resultado Financeiro e dos Tributos", r * _me)
+            line(doc, "DRE", ref, jan1, "3.11", "Lucro/Prejuízo Consolidado do Período", r * _mn)
             line(doc, "DFC", ref, jan1, "6.03.05", "Dividendos pagos", -r * _mn * _po)
 
         for k in range(1, 7):  # six annual reports, ~6% a year growth

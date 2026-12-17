@@ -38,6 +38,9 @@ def main(argv: list[str] | None = None) -> None:
 
     sub.add_parser("inbox", help="load your B3 exports and balances from data/inbox")
 
+    e = sub.add_parser("export-marts", help="write the app's tables to parquet (data/marts)")
+    e.add_argument("--out", default=None)
+
     args = p.parse_args(argv)
     st = get_settings()
     if args.cmd == "synthetic":
@@ -61,6 +64,10 @@ def main(argv: list[str] | None = None) -> None:
               "dfp": lambda s, y: cvm.ingest_statements(s, "DFP", y),
               "itr": lambda s, y: cvm.ingest_statements(s, "ITR", y)}[args.dataset]
         out = {"rows": fn(st, args.year)}
+    elif args.cmd == "export-marts":
+        from copilot.marts import export
+
+        out = export(st, args.out)
     else:
         out = [r.__dict__ for r in investor.process_inbox(st)]
     print(json.dumps(out, indent=2, default=str))

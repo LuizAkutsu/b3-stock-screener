@@ -82,6 +82,7 @@ target, split by their gap in R$.
 ```bash
 make install
 make demo     # fictional portfolio through the real parsers, then dbt build
+make app      # the dashboard (builds the fictional portfolio on first run)
 make ui       # Dagster UI: lineage, schedules and the inbox sensor
 ```
 
@@ -91,7 +92,8 @@ pipeline runs offline, in CI and on any laptop.
 ## Project layout
 
 ```
-src/copilot/          ingestion: sources/, contracts, raw + lake storage, CLI, synthetic data
+src/copilot/          ingestion (sources/, contracts, storage), scoring, allocation, dashboard, CLI, synthetic data
+app/                  Streamlit entry point for the demo
 orchestration/        Dagster assets, jobs, schedules and the inbox sensor
 dbt/                  staging → intermediate → marts, seeds (target allocation) and data tests
 tests/                parser and contract tests
@@ -102,7 +104,7 @@ tests/                parser and contract tests
 
 - [x] Phase 0 · ingestion, contracts, warehouse, CI
 - [x] Phase 1 · fundamentals from CVM filings, asset scoring and the monthly buy order
-- [ ] Phase 1b · Streamlit app
+- [x] Phase 1b · Streamlit app: allocation vs target, an interactive monthly order, ranking, net worth, theses
 - [ ] Phase 2 · budget buckets, goals with Monte Carlo, dividends, tax, returns vs CDI and IBOV
 - [ ] Phase 3 · GenAI: investment theses as code, material-fact monitor (RAG) and a read-only portfolio agent
 

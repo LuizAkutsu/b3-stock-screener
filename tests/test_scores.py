@@ -1,22 +1,10 @@
 """The scoring rules must match the original spreadsheet, formula by formula."""
 
-import importlib.util
-import pathlib
-
 import pandas as pd
 import pytest
 
-
-def _load(name):
-    path = pathlib.Path(__file__).parents[1] / "dbt" / "models" / "marts" / f"{name}.py"
-    spec = importlib.util.spec_from_file_location(name, path)
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    return mod
-
-
-scores = _load("mart_asset_scores")
-orders = _load("mart_contribution_order")
+from copilot import allocation as orders
+from copilot import scoring as scores
 
 
 def test_price_vs_avg_matches_column_L():
