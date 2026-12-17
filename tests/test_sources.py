@@ -140,3 +140,16 @@ def test_balances_csv(settings):
     assert out.month.iloc[0] == pd.Timestamp("2026-11-01")
 
 
+
+
+def test_cvm_ipe_handles_missing_protocol_and_bad_dates():
+    raw = pd.DataFrame({
+        "CNPJ_Companhia": ["1", "1"], "Nome_Companhia": ["X SA"] * 2, "Codigo_CVM": ["9"] * 2,
+        "Data_Referencia": ["0201-12-31", "2025-03-01"], "Categoria": ["Fato Relevante"] * 2,
+        "Tipo": [None, None], "Especie": [None, None], "Assunto": ["A", "B"],
+        "Data_Entrega": ["2025-03-02", "2025-03-02"], "Protocolo_Entrega": [None, "123"],
+        "Versao": ["1", "1"], "Link_Download": ["u1", "u2"],
+    })
+    df = cvm.parse_ipe(raw)
+    assert df.protocol.iloc[0].startswith("NOPROT-") and pd.isna(df.ref_date.iloc[0])
+    contracts.cvm_ipe.validate(df)

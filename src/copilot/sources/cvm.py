@@ -4,6 +4,7 @@ and the monthly report of real-estate funds (FII). All yearly ZIPs of semicolon-
 
 from __future__ import annotations
 
+import hashlib
 import io
 import zipfile
 
@@ -47,6 +48,12 @@ def _col(df: pd.DataFrame, *candidates: str) -> pd.Series:
     return pd.Series([None] * len(df), index=df.index, dtype=object)
 
 
+def _dt(series: pd.Series) -> pd.Series:
+    """Parse dates; typos in the source (e.g. year 0201) become NaT instead of breaking the load."""
+    d = pd.to_datetime(series, errors="coerce")
+    return d.where((d >= pd.Timestamp("1990-01-01")) & (d <= pd.Timestamp("2100-12-31")))
+
+
 def _fetch_zip(settings: Settings, source: str, url: str) -> tuple[zipfile.ZipFile, str]:
     content = get_bytes(url, timeout=300)
     raw = land_raw(settings, source, url.rsplit("/", 1)[-1], content, {"url": url})
@@ -56,22 +63,28 @@ def _fetch_zip(settings: Settings, source: str, url: str) -> tuple[zipfile.ZipFi
 # --- IPE: material facts and other filings -------------------------------------------------------
 
 def parse_ipe(df: pd.DataFrame) -> pd.DataFrame:
-    return pd.DataFrame(
+    out = pd.DataFrame(
         {
             "cnpj": _col(df, "CNPJ_Companhia"),
             "company": _col(df, "Nome_Companhia"),
             "cvm_code": _col(df, "Codigo_CVM"),
-            "ref_date": pd.to_datetime(_col(df, "Data_Referencia"), errors="coerce"),
+            "ref_date": _dt(_col(df, "Data_Referencia")),
             "category": _col(df, "Categoria"),
             "doc_type": _col(df, "Tipo"),
             "species": _col(df, "Especie"),
             "subject": _col(df, "Assunto"),
-            "delivered_at": pd.to_datetime(_col(df, "Data_Entrega"), errors="coerce"),
+            "delivered_at": _dt(_col(df, "Data_Entrega")),
             "protocol": _col(df, "Protocolo_Entrega"),
             "version": pd.to_numeric(_col(df, "Versao"), errors="coerce").fillna(1).astype("int64"),
             "url": _col(df, "Link_Download"),
         }
-    ).drop_duplicates(["protocol", "version"])
+    )
+    # A few filings come without a protocol number; give them a stable surrogate built from their content.
+    missing = out["protocol"].isna() | (out["protocol"].astype(str).str.strip() == "")
+    surrogate = (out[["cnpj", "ref_date", "category", "subject", "url"]].astype(str).agg("|".join, axis=1)
+                 .map(lambda k: "NOPROT-" + hashlib.sha1(k.encode()).hexdigest()[:16]))
+    out.loc[missing, "protocol"] = surrogate[missing]
+    return out.drop_duplicates(["protocol", "version"])
 
 
 def ingest_ipe(settings: Settings, year: int) -> int:
