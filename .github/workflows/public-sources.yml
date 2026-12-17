@@ -43,6 +43,16 @@ jobs:
               rows = sum(len(pd.read_parquet(f)) for f in files)
               print(f"| {d.name} | {len(files)} | {rows:,} |")
           q = pathlib.Path("data/quarantine")
-          bad = [p.name for p in q.rglob("*.txt")] if q.exists() else []
-          print(f"\nQuarantined: {bad or 'none'}")
+          bad = sorted(q.rglob("*.txt")) if q.exists() else []
+          print(f"\n**Quarantined:** {len(bad) or 'none'}")
+          for f in bad:
+              print(f"\n<details><summary>{f.parent.name}/{f.name}</summary>\n\n```\n{f.read_text()[:4000]}\n```\n</details>")
           PY
+      - name: Keep quarantined files
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: quarantine
+          path: data/quarantine
+          if-no-files-found: ignore
+          retention-days: 14
