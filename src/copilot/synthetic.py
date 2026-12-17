@@ -206,11 +206,12 @@ def _fundamentals(settings: Settings, rng: np.random.Generator, end: date, close
             ref = pd.Timestamp(yy, last_q.month, last_q.day)
             flows("ITR", ref, last_q.month / 12, 1.06 ** (yy - y))
         ref = pd.Timestamp(last_q)
-        for st, acct, val in (("BPP", "2.03", equity * 1e9), ("BPP", "2.02.01", equity * 0.4e9),
-                              ("BPA", "1.01.01", equity * 0.1e9)):
+        for st, acct, name, val in (("BPP", "2.03", "Patrimônio Líquido Consolidado", equity * 1e9),
+                                    ("BPP", "2.02.01", "Empréstimos e Financiamentos", equity * 0.4e9),
+                                    ("BPA", "1.01.01", "Caixa e Equivalentes de Caixa", equity * 0.1e9)):
             statements.append({"doc": "ITR", "statement": st, "cnpj": cnpj, "cvm_code": code,
                                "company": f"{ticker[:4]} SA", "ref_date": ref, "version": 1, "period_start": None,
-                               "period_end": ref, "account_code": acct, "account_name": acct, "value_brl": val})
+                               "period_end": ref, "account_code": acct, "account_name": name, "value_brl": val})
         shares.append({"doc": "ITR", "cnpj": cnpj, "ref_date": ref, "version": 1, "on_shares": n_shares * 1e9,
                        "pn_shares": 0.0, "total_shares": n_shares * 1e9, "on_treasury": 0.0, "pn_treasury": 0.0})
 

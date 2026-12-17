@@ -1,17 +1,25 @@
 -- Trailing-twelve-month flows per company, from the latest filing:
 --   year-end filing  -> the annual figure
 --   quarterly filing -> YTD(this year) + annual(last year) - YTD(same quarter last year)
-with lines as (
+-- Net income is found by name: industrial companies file it at 3.11, banks at 3.09.
+with named as (
+    select *,
+        length(account_code) - length(replace(account_code, '.', '')) as depth,
+        lower(strip_accents(account_name)) as name
+    from {{ ref('stg_cvm_statements') }}
+),
+lines as (
     select cnpj, doc, period_end, is_ytd,
         case
             when statement = 'DRE' and account_code = '3.01' then 'revenue'
             when statement = 'DRE' and account_code = '3.05' then 'ebit'
-            when statement = 'DRE' and account_code = '3.11' then 'net_income_total'
-            when statement = 'DRE' and account_code = '3.11.01' then 'net_income_parent'
+            when statement = 'DRE' and depth = 1 and name like 'lucro%consolidado%' then 'net_income_total'
+            when statement = 'DRE' and depth = 2 and name like '%controladora%'
+                 and name not like '%nao controlador%' then 'net_income_parent'
             when statement = 'DFC' then 'dividends_paid'
         end as metric,
         value_brl
-    from {{ ref('stg_cvm_statements') }}
+    from named
     where is_ytd and statement in ('DRE', 'DFC')
 ),
 by_period as (

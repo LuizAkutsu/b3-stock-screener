@@ -61,6 +61,7 @@ def write_lake(
     schema: pa.DataFrameSchema,
     *,
     source_sha256: str | None = None,
+    parser_version: str = "1",
 ) -> Path:
     """Validate df against its contract and write lake/<dataset>/<partition>.parquet atomically.
 
@@ -71,9 +72,10 @@ def write_lake(
     path = folder / f"{partition}.parquet"
     if source_sha256 and path.exists():
         try:
-            existing = pd.read_parquet(path, columns=["_source_sha256"])
-            if len(existing) and (existing["_source_sha256"] == source_sha256).all():
-                return path  # same source file already loaded: keep the partition byte-for-byte
+            existing = pd.read_parquet(path, columns=["_source_sha256", "_parser_version"])
+            same = (existing["_source_sha256"] == source_sha256) & (existing["_parser_version"] == parser_version)
+            if len(existing) and same.all():
+                return path  # same file through the same parser: keep the partition byte-for-byte
         except Exception:  # noqa: BLE001 - unreadable or old partition: rewrite it
             pass
 
@@ -92,6 +94,7 @@ def write_lake(
     out = validated.copy()
     out["_loaded_at"] = pd.Timestamp.now(tz="UTC")
     out["_source_sha256"] = source_sha256
+    out["_parser_version"] = parser_version
     folder.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(".parquet.part")
     out.to_parquet(tmp, index=False)

@@ -20,21 +20,30 @@ BASE = "https://dados.cvm.gov.br/dados"
 # assets, liabilities + equity, income statement, cash flow (direct or indirect method)
 STATEMENTS = ("BPA", "BPP", "DRE", "DFC_MD", "DFC_MI")
 
+# Bump when the parsing or filtering changes: already-downloaded files are then reprocessed.
+STATEMENTS_PARSER = "3"
+
 # Only the lines the fundamentals need: keeps the lake small and the private repo light.
+# Banks and insurers use another chart of accounts (equity is 2.07 or 2.08, not 2.03), so the top-level lines
+# are kept and equity is found by name in the warehouse.
 BALANCE_LINES = {
-    "BPA": {"1", "1.01.01", "1.01.02"},  # total assets, cash, short-term investments
-    "BPP": {"2.01.04", "2.02.01", "2.03", "2.03.09"},  # loans (short, long), equity, minority interest
+    "BPA": {"1.01.01", "1.01.02"},  # cash, short-term investments
+    "BPP": {"2.01.04", "2.02.01"},  # loans, short and long term
 }
-DRE_EXTRA = {"3.11.01"}  # net income attributable to the controlling shareholders
+MINORITY_NAME = r"(?i)n[aã]o controladores"
+PARENT_NAME = r"(?i)controladora"  # net income attributable to the controlling shareholders (3.11.01, 3.09.01...)
 DIVIDEND_NAME = r"(?i)dividend|juros sobre (o )?capital|\bjcp\b"
 
 
 def keep_lines(df: pd.DataFrame, statement: str) -> pd.DataFrame:
     code = df["account_code"].astype(str)
     if statement in BALANCE_LINES:
-        return df[code.isin(BALANCE_LINES[statement])]
+        top = code.str.count(r"\.") <= 1
+        minority = df["account_name"].fillna("").str.contains(MINORITY_NAME) & (code.str.count(r"\.") == 2)
+        return df[top | code.isin(BALANCE_LINES[statement]) | minority]
     if statement == "DRE":
-        return df[code.str.startswith("3") & ((code.str.count(r"\.") <= 1) | code.isin(DRE_EXTRA))]
+        parent = (code.str.count(r"\.") == 2) & df["account_name"].fillna("").str.contains(PARENT_NAME)
+        return df[code.str.startswith("3") & ((code.str.count(r"\.") <= 1) | parent)]
     # cash flow: dividends and interest on capital paid, inside financing activities
     return df[code.str.startswith("6.03") & df["account_name"].fillna("").str.contains(DIVIDEND_NAME)]
 
@@ -185,9 +194,11 @@ def ingest_statements(settings: Settings, doc: str, year: int) -> int:
         parsed = parse_statement(_read_csv(zf, name), doc, "DFC" if st.startswith("DFC") else st)
         frames.append(keep_lines(parsed, "DFC" if st.startswith("DFC") else st))
     df = pd.concat(frames, ignore_index=True)
-    write_lake(settings, "cvm_statements", f"{doc_l}_{year}", df, contracts.cvm_statements, source_sha256=sha)
+    write_lake(settings, "cvm_statements", f"{doc_l}_{year}", df, contracts.cvm_statements, source_sha256=sha,
+               parser_version=STATEMENTS_PARSER)
     shares = parse_share_count(_read_csv(zf, _find(zf, "composicao_capital")), doc)
-    write_lake(settings, "cvm_share_count", f"{doc_l}_{year}", shares, contracts.cvm_share_count, source_sha256=sha)
+    write_lake(settings, "cvm_share_count", f"{doc_l}_{year}", shares, contracts.cvm_share_count, source_sha256=sha,
+               parser_version=STATEMENTS_PARSER)
     return len(df)
 
 
@@ -195,7 +206,8 @@ def parse_share_count(df: pd.DataFrame, doc: str) -> pd.DataFrame:
     def num(*names: str) -> pd.Series:
         for n in names:
             if n in df.columns:
-                return pd.to_numeric(df[n], errors="coerce")
+                v = pd.to_numeric(df[n], errors="coerce")
+                return v.where(v >= 0)  # a few filings carry negative treasury counts: treat as unknown
         return pd.Series([float("nan")] * len(df), index=df.index)
 
     out = pd.DataFrame(

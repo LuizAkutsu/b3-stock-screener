@@ -163,12 +163,14 @@ def test_empty_inbox_still_gives_typed_datasets(settings):
 
 
 def test_cvm_keeps_only_the_lines_fundamentals_need():
-    df = pd.DataFrame({"account_code": ["3.01", "3.01.01", "3.11.01", "6.03.05", "6.03.01", "2.03", "2.03.01"],
-                       "account_name": ["Receita", "x", "Lucro controladora", "Dividendos pagos", "Empréstimos",
-                                        "PL", "Capital"]})
+    df = pd.DataFrame({"account_code": ["3.01", "3.01.01", "3.11.01", "6.03.05", "6.03.01"],
+                       "account_name": ["Receita", "x", "Lucro controladora", "Dividendos pagos", "Empréstimos"]})
     assert cvm.keep_lines(df, "DRE").account_code.tolist() == ["3.01", "3.11.01"]
     assert cvm.keep_lines(df, "DFC").account_code.tolist() == ["6.03.05"]
-    assert cvm.keep_lines(df, "BPP").account_code.tolist() == ["2.03"]
+    bpp = pd.DataFrame({"account_code": ["2", "2.07", "2.07.01", "2.07.09", "2.02.01"],
+                        "account_name": ["Passivo", "Patrimônio Líquido Consolidado", "Capital",
+                                         "Participação dos Não Controladores", "Empréstimos"]})
+    assert cvm.keep_lines(bpp, "BPP").account_code.tolist() == ["2", "2.07", "2.07.09", "2.02.01"]
 
 
 def test_cvm_share_count_and_fii_registry():
