@@ -1,0 +1,12 @@
+ticker,asset_class,block,sector,target_pct,thesis
+BBAS3,Ação,Defensivo,Bancos,0.08,Banco público com ROE alto e dividendos
+ABEV3,Ação,Defensivo,Bebidas,0.06,Líder de mercado com geração de caixa estável
+B3SA3,Ação,Crescimento,Infraestrutura de mercado,0.06,Monopólio da bolsa ganha com mais investidores
+ELET3,Ação,Defensivo,Energia Elétrica,0.07,Ganhos de eficiência após a privatização
+SUZB3,Ação,Cíclico,Papel e Celulose,0.05,Custo baixo de celulose e receita em dólar
+RENT3,Ação,Crescimento,Locação de Veículos,0.05,Escala e consolidação do setor
+KLBN11,Ação,Cíclico,Papel e Celulose,0.05,Embalagens com demanda resiliente
+MXRF11,FII,Renda Imobiliária,Papel CDI,0.10,Renda mensal atrelada ao CDI
+VISC11,FII,Renda Imobiliária,Shopping,0.08,Shoppings regionais com aluguel indexado
+BOVA11,ETF,Brasil,Índice Ibovespa,0.15,Exposição ampla e barata à bolsa brasileira
+IVVB11,ETF,Exterior,S&P 500,0.25,Diversificação em dólar e empresas globais

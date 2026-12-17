@@ -1,0 +1,15 @@
+# data never goes into this public repo
+data/
+*.duckdb
+*.duckdb.wal
+.env
+# local tooling
+__pycache__/
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.venv/
+dbt/target/
+dbt/logs/
+dbt/.user.yml
+.dagster/

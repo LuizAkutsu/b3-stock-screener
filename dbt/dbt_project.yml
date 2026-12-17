@@ -1,0 +1,27 @@
+name: portfolio_copilot
+version: "0.1.0"
+config-version: 2
+profile: portfolio_copilot
+
+model-paths: ["models"]
+seed-paths: ["seeds"]
+test-paths: ["tests"]
+target-path: "target"
+clean-targets: ["target", "dbt_packages"]
+
+flags:
+  send_anonymous_usage_stats: false
+
+models:
+  portfolio_copilot:
+    staging:
+      +materialized: view
+    intermediate:
+      +materialized: table
+    marts:
+      +materialized: table
+
+seeds:
+  portfolio_copilot:
+    +column_types:
+      target_pct: double

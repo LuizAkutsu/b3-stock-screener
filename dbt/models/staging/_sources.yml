@@ -1,0 +1,31 @@
+version: 2
+
+sources:
+  - name: lake
+    description: Validated parquet written by the ingestion layer (src/copilot). Every file passed its contract.
+    tables:
+      - name: b3_prices_daily
+        description: B3 COTAHIST end-of-day prices, cash market.
+        meta: {dagster: {asset_key: ["b3_prices_daily"]}}
+        config:
+          external_location: "read_parquet('{{ env_var(\"COPILOT_DATA_DIR\") }}/lake/b3_prices_daily/*.parquet', union_by_name=true)"
+      - name: bcb_series
+        description: Banco Central SGS series (CDI, Selic, IPCA, PTAX).
+        meta: {dagster: {asset_key: ["bcb_series"]}}
+        config:
+          external_location: "read_parquet('{{ env_var(\"COPILOT_DATA_DIR\") }}/lake/bcb_series/*.parquet', union_by_name=true)"
+      - name: investor_trades
+        description: Trades from the B3 Área do Investidor export. Overlapping exports repeat rows; staging dedups.
+        meta: {dagster: {asset_key: ["investor_trades"]}}
+        config:
+          external_location: "read_parquet('{{ env_var(\"COPILOT_DATA_DIR\") }}/lake/investor_trades/*.parquet', union_by_name=true)"
+      - name: investor_events
+        description: Dividends, JCP, splits and transfers from the B3 Movimentação export.
+        meta: {dagster: {asset_key: ["investor_events"]}}
+        config:
+          external_location: "read_parquet('{{ env_var(\"COPILOT_DATA_DIR\") }}/lake/investor_events/*.parquet', union_by_name=true)"
+      - name: balances
+        description: Month-end balances outside the exchange, typed once a month.
+        meta: {dagster: {asset_key: ["balances"]}}
+        config:
+          external_location: "read_parquet('{{ env_var(\"COPILOT_DATA_DIR\") }}/lake/balances/*.parquet', union_by_name=true)"

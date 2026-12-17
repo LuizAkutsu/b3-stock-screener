@@ -1,0 +1,17 @@
+version: 2
+
+models:
+  - name: mart_portfolio
+    description: One row per asset in the target list, with position, price, weight and gap to target.
+    columns:
+      - name: ticker
+        tests: [unique, not_null]
+      - name: last_price
+        description: Latest official close. A held asset without a price fails assert_held_assets_have_fresh_price.
+  - name: mart_allocation
+    description: Weight vs target by asset class.
+  - name: mart_net_worth_monthly
+    description: Month-end net worth, on and off the exchange.
+    columns:
+      - name: month
+        tests: [unique, not_null]

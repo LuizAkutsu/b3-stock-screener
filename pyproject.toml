@@ -1,0 +1,43 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "portfolio-copilot"
+version = "0.1.0"
+description = "Personal investment data platform: automated ingestion from official Brazilian sources, DuckDB + dbt, Dagster."
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+  "duckdb>=1.1",
+  "pandas>=2.2",
+  "pyarrow>=15",
+  "pandera>=0.20",
+  "requests>=2.31",
+  "urllib3>=2",
+  "pyyaml>=6",
+  "openpyxl>=3.1",
+  "dbt-duckdb>=1.8",
+  "dagster>=1.8",
+  "dagster-dbt>=0.24",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "ruff>=0.5", "dagster-webserver>=1.8"]
+
+[project.scripts]
+copilot = "copilot.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.ruff]
+line-length = 120
+extend-exclude = ["dbt/target", "dbt/logs"]
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

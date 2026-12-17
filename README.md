@@ -1,0 +1,96 @@
+# Portfolio Copilot
+
+A personal investment data platform that replaced a 17-tab spreadsheet. Official Brazilian market data is ingested on a
+schedule, validated against data contracts, modelled in dbt on DuckDB and orchestrated by Dagster. Every rule that used to
+live in spreadsheet formulas (average price, target allocation, contribution order) is now a tested SQL or Python model.
+
+> This repository runs on a **fictional portfolio**. Real positions and balances live in a separate private repository
+> that reuses this code; nothing personal is ever committed here.
+
+## Architecture
+
+```mermaid
+flowchart TB
+    subgraph S[1 · Sources]
+        B3[B3 COTAHIST<br/>official closes]
+        CVM[CVM open data<br/>IPE · FCA · DFP/ITR · FII]
+        BCB[Banco Central SGS<br/>CDI · Selic · IPCA · PTAX]
+        TD[Tesouro Transparente<br/>NTN-B rates]
+        INBOX[data/inbox<br/>B3 investor exports · balances]
+    end
+    subgraph I[2 · Ingestion · Python]
+        RAW[(raw/<br/>immutable, sha256)]
+        CON{Pandera<br/>contracts}
+        LAKE[(lake/<br/>parquet partitions)]
+        Q[(quarantine/)]
+    end
+    subgraph W[3 · Warehouse · DuckDB + dbt]
+        STG[staging<br/>typed + deduplicated]
+        INT[intermediate<br/>position + avg price per trade]
+        MART[marts<br/>portfolio · allocation · net worth]
+    end
+    S --> RAW --> CON
+    CON -- valid --> LAKE --> STG --> INT --> MART
+    CON -- broken --> Q
+    DAG[Dagster<br/>schedules · inbox sensor · lineage] -.orchestrates.-> I
+    DAG -.-> W
+```
+
+## Data sources
+
+| Source | Dataset | Cadence | Contract highlights |
+| --- | --- | --- | --- |
+| B3 COTAHIST (fixed-width, 245 cols) | `b3_prices_daily` | weekdays, rolling 7-day reload | unique (date, ticker), close > 0, high ≥ low |
+| Banco Central SGS API | `bcb_series` | daily | unique (series, date); 10-year request windows |
+| Tesouro Transparente | `tesouro_bonds` | daily | Brazilian decimals parsed, unique (bond, maturity, date) |
+| CVM IPE | `cvm_ipe` | daily | material facts, unique (protocol, version) |
+| CVM FCA | `cvm_tickers` | monthly | ticker ↔ company ↔ CVM code |
+| CVM DFP / ITR | `cvm_statements` | monthly | current period only, currency scale applied |
+| CVM FII monthly report | `cvm_fii_monthly` | monthly | tolerant to the CVM 175 column renames |
+| B3 investor area exports | `investor_trades`, `investor_events` | file drop | deterministic ids: overlapping exports never duplicate |
+| Monthly balances form | `balances` | file drop | one row per (month, institution, bucket) |
+
+## Reliability by design
+
+- **Immutable raw layer.** Every downloaded file is stored as served, addressed by its sha256, with a manifest.
+  Re-running a load is a no-op.
+- **Contracts at the door.** Each dataset has a Pandera schema. A file that breaks it is quarantined with an error report
+  and the run turns red. Nothing is silently written as zero.
+- **Idempotent partitions.** The lake is one parquet file per (dataset, partition), rewritten atomically on reload.
+- **Real repeats survive deduplication.** Two identical trades on the same day get distinct, stable ids; the same export
+  loaded twice does not.
+- **dbt tests on business rules.** Targets add up to 100%, no position goes negative, every held asset has a fresh
+  official price, every traded asset has a target.
+- **Same code path everywhere.** The CLI, the Dagster assets and CI call the same functions.
+
+## Run it
+
+```bash
+make install
+make demo     # fictional portfolio through the real parsers, then dbt build
+make ui       # Dagster UI: lineage, schedules and the inbox sensor
+```
+
+`make demo` generates COTAHIST files, SGS payloads and B3 investor exports for a fictional portfolio, so the whole
+pipeline runs offline, in CI and on any laptop.
+
+## Project layout
+
+```
+src/copilot/          ingestion: sources/, contracts, raw + lake storage, CLI, synthetic data
+orchestration/        Dagster assets, jobs, schedules and the inbox sensor
+dbt/                  staging → intermediate → marts, seeds (target allocation) and data tests
+tests/                parser and contract tests
+.github/workflows/    ci (every push) · public-sources (scheduled pull of the live sources)
+```
+
+## Roadmap
+
+- [x] Phase 0 · ingestion, contracts, warehouse, CI
+- [ ] Phase 1 · asset scoring and the monthly contribution order
+- [ ] Phase 2 · budget buckets, goals with Monte Carlo, dividends, tax, returns vs CDI and IBOV
+- [ ] Phase 3 · GenAI: investment theses as code, material-fact monitor (RAG) and a read-only portfolio agent
+
+## Disclaimer
+
+Educational project. Nothing here is investment advice.

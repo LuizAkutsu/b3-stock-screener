@@ -1,0 +1,33 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      COPILOT_DATA_DIR: ${{ github.workspace }}/data
+      DAGSTER_HOME: ${{ github.workspace }}/.dagster
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -e ".[dev]"
+      - name: Lint
+        run: ruff check .
+      - name: Unit tests (parsers and contracts)
+        run: pytest -q
+      - name: Fictional portfolio through the real parsers
+        run: copilot synthetic
+      - name: Warehouse build and data tests
+        working-directory: dbt
+        run: dbt build --profiles-dir .
+      - name: Orchestration definitions load
+        run: |
+          mkdir -p "$DAGSTER_HOME"
+          dagster definitions validate -m orchestration.definitions
