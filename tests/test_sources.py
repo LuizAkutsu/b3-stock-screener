@@ -153,3 +153,10 @@ def test_cvm_ipe_handles_missing_protocol_and_bad_dates():
     df = cvm.parse_ipe(raw)
     assert df.protocol.iloc[0].startswith("NOPROT-") and pd.isna(df.ref_date.iloc[0])
     contracts.cvm_ipe.validate(df)
+
+
+def test_empty_inbox_still_gives_typed_datasets(settings):
+    assert investor.process_inbox(settings) == []
+    for dataset in ("investor_trades", "investor_events", "balances"):
+        df = pd.read_parquet(settings.lake_dir / dataset / "_empty.parquet")
+        assert df.empty and "_loaded_at" in df.columns
