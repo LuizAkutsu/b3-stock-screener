@@ -112,7 +112,7 @@ def render(data: dict[str, pd.DataFrame], demo: bool) -> None:
             )
             .properties(height=max(320, 26 * len(wt)))
         )
-        st.altair_chart(chart, use_container_width=True)
+        st.altair_chart(chart, width="stretch")
 
         st.subheader("By asset class")
         alloc = data["allocation"].copy()
@@ -123,7 +123,7 @@ def render(data: dict[str, pd.DataFrame], demo: bool) -> None:
             "Target": alloc["target_pct"].map(pct),
             "Gap": alloc["gap_pct"].map(pct),
         })
-        st.dataframe(alloc_view, hide_index=True, use_container_width=True)
+        st.dataframe(alloc_view, hide_index=True, width="stretch")
 
     # ---------------------------------------------------------------- contribution
 
@@ -152,7 +152,7 @@ def render(data: dict[str, pd.DataFrame], demo: bool) -> None:
                     "Score": view["total_score"],
                     "Gap to target": view["gap_brl"].map(brl),
                 }),
-                hide_index=True, use_container_width=True,
+                hide_index=True, width="stretch",
                 column_config={"Score": st.column_config.ProgressColumn(min_value=0, max_value=1, format="%.2f")},
             )
             csv = view[["ticker", "shares", "last_price", "amount_brl"]].to_csv(index=False, sep=";", decimal=",")
@@ -195,7 +195,7 @@ def render(data: dict[str, pd.DataFrame], demo: bool) -> None:
         table["#"] = table["#"].astype("Int64")
         styled = table
         st.dataframe(
-            styled, hide_index=True, use_container_width=True, height=36 * (len(r) + 1),
+            styled, hide_index=True, width="stretch", height=36 * (len(r) + 1),
             column_config={c: st.column_config.ProgressColumn(min_value=0, max_value=1, format="%.2f") for c in
                            ("Wallet", "Avg price", "Fundamentals", "Total")},
         )
@@ -224,7 +224,7 @@ def render(data: dict[str, pd.DataFrame], demo: bool) -> None:
                     color=alt.Color("where:N", legend=alt.Legend(orient="top", title=None)),
                     tooltip=[alt.Tooltip("month:T", format="%m/%Y"), "where", alt.Tooltip("brl:Q", format=",.0f")],
                 ).properties(height=320),
-                use_container_width=True,
+                width="stretch",
             )
 
         inc = data["income"]
@@ -239,7 +239,7 @@ def render(data: dict[str, pd.DataFrame], demo: bool) -> None:
                     color=alt.Color("ticker:N", legend=alt.Legend(orient="right", title=None)),
                     tooltip=["ticker", alt.Tooltip("sum(amount_brl):Q", format=",.2f")],
                 ).properties(height=260),
-                use_container_width=True,
+                width="stretch",
             )
 
     # ---------------------------------------------------------------- theses
@@ -256,6 +256,6 @@ def render(data: dict[str, pd.DataFrame], demo: bool) -> None:
                 "Weight": a["weight_pct"].fillna(0) * 100,
                 "Thesis": a["thesis"],
             }),
-            hide_index=True, use_container_width=True,
+            hide_index=True, width="stretch",
             column_config={c: st.column_config.NumberColumn(format="%.1f%%") for c in ("Target", "Weight")},
         )
