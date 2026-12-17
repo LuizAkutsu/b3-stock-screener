@@ -29,3 +29,28 @@ sources:
         meta: {dagster: {asset_key: ["balances"]}}
         config:
           external_location: "read_parquet('{{ env_var(\"COPILOT_DATA_DIR\") }}/lake/balances/*.parquet', union_by_name=true)"
+      - name: cvm_statements
+        description: CVM DFP/ITR lines needed for fundamentals (income, balance, dividends paid).
+        meta: {dagster: {asset_key: ["cvm_statements"]}}
+        config:
+          external_location: "read_parquet('{{ env_var(\"COPILOT_DATA_DIR\") }}/lake/cvm_statements/*.parquet', union_by_name=true)"
+      - name: cvm_share_count
+        description: Shares issued and in treasury, by class, per filing.
+        meta: {dagster: {asset_key: ["cvm_share_count"]}}
+        config:
+          external_location: "read_parquet('{{ env_var(\"COPILOT_DATA_DIR\") }}/lake/cvm_share_count/*.parquet', union_by_name=true)"
+      - name: cvm_tickers
+        description: Ticker to company (CNPJ) mapping from the CVM reference form.
+        meta: {dagster: {asset_key: ["cvm_tickers"]}}
+        config:
+          external_location: "read_parquet('{{ env_var(\"COPILOT_DATA_DIR\") }}/lake/cvm_tickers/*.parquet', union_by_name=true)"
+      - name: cvm_fii_monthly
+        description: "FII monthly report, NAV per share and dividend yield."
+        meta: {dagster: {asset_key: ["cvm_fii_monthly"]}}
+        config:
+          external_location: "read_parquet('{{ env_var(\"COPILOT_DATA_DIR\") }}/lake/cvm_fii_monthly/*.parquet', union_by_name=true)"
+      - name: cvm_fii_registry
+        description: FII CNPJ to ISIN, to match funds to B3 tickers.
+        meta: {dagster: {asset_key: ["cvm_fii_registry"]}}
+        config:
+          external_location: "read_parquet('{{ env_var(\"COPILOT_DATA_DIR\") }}/lake/cvm_fii_registry/*.parquet', union_by_name=true)"

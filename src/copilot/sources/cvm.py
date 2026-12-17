@@ -17,7 +17,26 @@ from copilot.storage import land_raw, write_lake
 
 BASE = "https://dados.cvm.gov.br/dados"
 
-STATEMENTS = ("BPA", "BPP", "DRE")  # assets, liabilities + equity, income statement
+# assets, liabilities + equity, income statement, cash flow (direct or indirect method)
+STATEMENTS = ("BPA", "BPP", "DRE", "DFC_MD", "DFC_MI")
+
+# Only the lines the fundamentals need: keeps the lake small and the private repo light.
+BALANCE_LINES = {
+    "BPA": {"1", "1.01.01", "1.01.02"},  # total assets, cash, short-term investments
+    "BPP": {"2.01.04", "2.02.01", "2.03", "2.03.09"},  # loans (short, long), equity, minority interest
+}
+DRE_EXTRA = {"3.11.01"}  # net income attributable to the controlling shareholders
+DIVIDEND_NAME = r"(?i)dividend|juros sobre (o )?capital|\bjcp\b"
+
+
+def keep_lines(df: pd.DataFrame, statement: str) -> pd.DataFrame:
+    code = df["account_code"].astype(str)
+    if statement in BALANCE_LINES:
+        return df[code.isin(BALANCE_LINES[statement])]
+    if statement == "DRE":
+        return df[code.str.startswith("3") & ((code.str.count(r"\.") <= 1) | code.isin(DRE_EXTRA))]
+    # cash flow: dividends and interest on capital paid, inside financing activities
+    return df[code.str.startswith("6.03") & df["account_name"].fillna("").str.contains(DIVIDEND_NAME)]
 
 
 def _read_csv(zf: zipfile.ZipFile, name: str) -> pd.DataFrame:
@@ -159,11 +178,40 @@ def ingest_statements(settings: Settings, doc: str, year: int) -> int:
                          f"{BASE}/CIA_ABERTA/DOC/{doc}/DADOS/{doc_l}_cia_aberta_{year}.zip")
     frames = []
     for st in STATEMENTS:
-        name = _find(zf, f"_{st.lower()}_con_")
-        frames.append(parse_statement(_read_csv(zf, name), doc, st))
+        try:
+            name = _find(zf, f"_{st.lower()}_con_")
+        except FileNotFoundError:
+            continue
+        parsed = parse_statement(_read_csv(zf, name), doc, "DFC" if st.startswith("DFC") else st)
+        frames.append(keep_lines(parsed, "DFC" if st.startswith("DFC") else st))
     df = pd.concat(frames, ignore_index=True)
     write_lake(settings, "cvm_statements", f"{doc_l}_{year}", df, contracts.cvm_statements, source_sha256=sha)
+    shares = parse_share_count(_read_csv(zf, _find(zf, "composicao_capital")), doc)
+    write_lake(settings, "cvm_share_count", f"{doc_l}_{year}", shares, contracts.cvm_share_count, source_sha256=sha)
     return len(df)
+
+
+def parse_share_count(df: pd.DataFrame, doc: str) -> pd.DataFrame:
+    def num(*names: str) -> pd.Series:
+        for n in names:
+            if n in df.columns:
+                return pd.to_numeric(df[n], errors="coerce")
+        return pd.Series([float("nan")] * len(df), index=df.index)
+
+    out = pd.DataFrame(
+        {
+            "doc": doc,
+            "cnpj": _col(df, "CNPJ_CIA"),
+            "ref_date": pd.to_datetime(_col(df, "DT_REFER")),
+            "version": pd.to_numeric(_col(df, "VERSAO")).astype("int64"),
+            "on_shares": num("QT_ACAO_ORDIN_CAP_INTEGR", "QT_ACAO_ORDINARIA_CAP_INTEGR"),
+            "pn_shares": num("QT_ACAO_PREF_CAP_INTEGR", "QT_ACAO_PREFERENCIAL_CAP_INTEGR"),
+            "total_shares": num("QT_ACAO_TOTAL_CAP_INTEGR"),
+            "on_treasury": num("QT_ACAO_ORDIN_TESOURO", "QT_ACAO_ORDINARIA_TESOURO"),
+            "pn_treasury": num("QT_ACAO_PREF_TESOURO", "QT_ACAO_PREFERENCIAL_TESOURO"),
+        }
+    )
+    return out.sort_values("version").drop_duplicates(["cnpj", "ref_date"], keep="last")
 
 
 # --- FII monthly report -------------------------------------------------------------------------
@@ -188,8 +236,23 @@ def parse_fii(df: pd.DataFrame) -> pd.DataFrame:
     return out.drop_duplicates(["cnpj", "ref_date"], keep="last")
 
 
+def parse_fii_registry(df: pd.DataFrame) -> pd.DataFrame:
+    out = pd.DataFrame(
+        {
+            "cnpj": _col(df, "CNPJ_Fundo_Classe", "CNPJ_Fundo"),
+            "fund_name": _col(df, "Nome_Fundo_Classe", "Nome_Fundo"),
+            "isin": _col(df, "Codigo_ISIN").fillna("").str.strip().str.upper(),
+            "ref_date": pd.to_datetime(_col(df, "Data_Referencia")),
+        }
+    )
+    out = out[out["isin"].str.fullmatch(r"BR[A-Z0-9]{10}")]
+    return out.sort_values("ref_date").drop_duplicates(["isin"], keep="last")
+
+
 def ingest_fii(settings: Settings, year: int) -> int:
     zf, sha = _fetch_zip(settings, "cvm_fii", f"{BASE}/FII/DOC/INF_MENSAL/DADOS/inf_mensal_fii_{year}.zip")
     df = parse_fii(_read_csv(zf, _find(zf, "complemento")))
     write_lake(settings, "cvm_fii_monthly", str(year), df, contracts.cvm_fii_monthly, source_sha256=sha)
+    reg = parse_fii_registry(_read_csv(zf, _find(zf, "_geral_")))
+    write_lake(settings, "cvm_fii_registry", str(year), reg, contracts.cvm_fii_registry, source_sha256=sha)
     return len(df)

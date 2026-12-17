@@ -67,6 +67,16 @@ def write_lake(
     On failure the frame goes to quarantine/ with the error report, and ContractViolation is raised,
     so a broken source turns a run red instead of silently writing zeros.
     """
+    folder = settings.lake_dir / dataset
+    path = folder / f"{partition}.parquet"
+    if source_sha256 and path.exists():
+        try:
+            existing = pd.read_parquet(path, columns=["_source_sha256"])
+            if len(existing) and (existing["_source_sha256"] == source_sha256).all():
+                return path  # same source file already loaded: keep the partition byte-for-byte
+        except Exception:  # noqa: BLE001 - unreadable or old partition: rewrite it
+            pass
+
     try:
         validated = schema.validate(df, lazy=True)
     except (pa.errors.SchemaErrors, pa.errors.SchemaError) as exc:
@@ -82,10 +92,21 @@ def write_lake(
     out = validated.copy()
     out["_loaded_at"] = pd.Timestamp.now(tz="UTC")
     out["_source_sha256"] = source_sha256
-    folder = settings.lake_dir / dataset
     folder.mkdir(parents=True, exist_ok=True)
-    path = folder / f"{partition}.parquet"
     tmp = path.with_suffix(".parquet.part")
     out.to_parquet(tmp, index=False)
     tmp.replace(path)
     return path
+
+
+def ensure_all_datasets(settings: Settings) -> None:
+    """Every dataset gets at least an empty, typed partition, so the warehouse builds even before a source
+    has delivered anything (a new install, CI, a personal file type never sent)."""
+    from copilot import contracts  # local import: contracts imports nothing from here, but keep it lazy
+
+    for dataset, schema in contracts.ALL.items():
+        folder = settings.lake_dir / dataset
+        if folder.exists() and any(folder.glob("*.parquet")):
+            continue
+        empty = pd.DataFrame({name: pd.Series(dtype=str(col.dtype)) for name, col in schema.columns.items()})
+        write_lake(settings, dataset, "_empty", empty, schema)

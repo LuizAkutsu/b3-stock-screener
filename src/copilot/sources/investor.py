@@ -21,7 +21,7 @@ import pandas as pd
 
 from copilot import contracts
 from copilot.settings import Settings
-from copilot.storage import ContractViolation, land_raw, write_lake
+from copilot.storage import ContractViolation, ensure_all_datasets, land_raw, write_lake
 
 TRADE_HEADERS = {"Data do Negócio", "Tipo de Movimentação", "Código de Negociação", "Quantidade", "Preço"}
 EVENT_HEADERS = {"Entrada/Saída", "Data", "Movimentação", "Produto"}
@@ -142,18 +142,6 @@ class InboxResult:
     rows: int
 
 
-def ensure_datasets(settings: Settings) -> None:
-    """Give every personal dataset at least an empty, typed partition, so the warehouse builds before the first
-    file of that kind arrives (e.g. no balances form sent yet)."""
-    for dataset in ("investor_trades", "investor_events", "balances"):
-        folder = settings.lake_dir / dataset
-        if folder.exists() and any(folder.glob("*.parquet")):
-            continue
-        schema = contracts.ALL[dataset]
-        empty = pd.DataFrame({name: pd.Series(dtype=str(col.dtype)) for name, col in schema.columns.items()})
-        write_lake(settings, dataset, "_empty", empty, schema)
-
-
 def process_inbox(settings: Settings) -> list[InboxResult]:
     """Load every new file in the inbox. Valid files move to inbox/processed, broken ones to quarantine."""
     results: list[InboxResult] = []
@@ -178,5 +166,5 @@ def process_inbox(settings: Settings) -> list[InboxResult]:
         write_lake(settings, dataset, raw.sha256[:16], parsed, contracts.ALL[dataset], source_sha256=raw.sha256)
         shutil.move(str(path), processed / path.name)
         results.append(InboxResult(path.name, kind, len(parsed)))
-    ensure_datasets(settings)
+    ensure_all_datasets(settings)
     return results

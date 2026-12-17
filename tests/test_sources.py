@@ -157,6 +157,29 @@ def test_cvm_ipe_handles_missing_protocol_and_bad_dates():
 
 def test_empty_inbox_still_gives_typed_datasets(settings):
     assert investor.process_inbox(settings) == []
-    for dataset in ("investor_trades", "investor_events", "balances"):
+    for dataset in contracts.ALL:
         df = pd.read_parquet(settings.lake_dir / dataset / "_empty.parquet")
         assert df.empty and "_loaded_at" in df.columns
+
+
+def test_cvm_keeps_only_the_lines_fundamentals_need():
+    df = pd.DataFrame({"account_code": ["3.01", "3.01.01", "3.11.01", "6.03.05", "6.03.01", "2.03", "2.03.01"],
+                       "account_name": ["Receita", "x", "Lucro controladora", "Dividendos pagos", "Empréstimos",
+                                        "PL", "Capital"]})
+    assert cvm.keep_lines(df, "DRE").account_code.tolist() == ["3.01", "3.11.01"]
+    assert cvm.keep_lines(df, "DFC").account_code.tolist() == ["6.03.05"]
+    assert cvm.keep_lines(df, "BPP").account_code.tolist() == ["2.03"]
+
+
+def test_cvm_share_count_and_fii_registry():
+    raw = pd.DataFrame({"CNPJ_CIA": ["1"], "DT_REFER": ["2026-09-30"], "VERSAO": ["2"],
+                        "QT_ACAO_ORDIN_CAP_INTEGR": ["1000"], "QT_ACAO_PREF_CAP_INTEGR": ["500"],
+                        "QT_ACAO_TOTAL_CAP_INTEGR": ["1500"], "QT_ACAO_ORDIN_TESOURO": ["10"],
+                        "QT_ACAO_PREF_TESOURO": ["0"]})
+    shares = cvm.parse_share_count(raw, "ITR")
+    contracts.cvm_share_count.validate(shares)
+    assert shares.on_shares.iloc[0] == 1000 and shares.on_treasury.iloc[0] == 10
+    reg = cvm.parse_fii_registry(pd.DataFrame({"CNPJ_Fundo_Classe": ["9"], "Nome_Fundo_Classe": ["F"],
+                                               "Codigo_ISIN": [" brkncrctf000 "], "Data_Referencia": ["2026-10-01"]}))
+    assert reg["isin"].tolist() == ["BRKNCRCTF000"]
+    contracts.cvm_fii_registry.validate(reg)

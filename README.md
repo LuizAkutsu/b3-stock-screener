@@ -27,10 +27,12 @@ flowchart TB
     subgraph W[3 · Warehouse · DuckDB + dbt]
         STG[staging<br/>typed + deduplicated]
         INT[intermediate<br/>position + avg price per trade]
-        MART[marts<br/>portfolio · allocation · net worth]
+        FUND[fundamentals<br/>TTM P/L · P/VP · DY · ROE · ROIC · margins · growth]
+        MART[marts<br/>portfolio · scores · monthly buy order · net worth]
     end
     S --> RAW --> CON
     CON -- valid --> LAKE --> STG --> INT --> MART
+    STG --> FUND --> MART
     CON -- broken --> Q
     DAG[Dagster<br/>schedules · inbox sensor · lineage] -.orchestrates.-> I
     DAG -.-> W
@@ -63,6 +65,18 @@ flowchart TB
   official price, every traded asset has a target.
 - **Same code path everywhere.** The CLI, the Dagster assets and CI call the same functions.
 
+## From filings to a buy order
+
+Fundamentals are computed from CVM filings instead of scraped: trailing-twelve-month flows
+(`YTD this year + last annual − YTD same quarter last year`), market cap from shares outstanding by class times the
+official close, dividends from the cash-flow statement. FIIs get P/VP and 12-month yield from the CVM monthly report,
+matched to their B3 ticker by ISIN.
+
+`mart_asset_scores` ranks every asset with three scores, each tested against the original spreadsheet formulas:
+distance to target allocation, price against your average price, and sector-weighted fundamentals.
+`mart_contribution_order` turns the month's contribution into whole shares of the best-ranked assets still below
+target, split by their gap in R$.
+
 ## Run it
 
 ```bash
@@ -87,7 +101,8 @@ tests/                parser and contract tests
 ## Roadmap
 
 - [x] Phase 0 · ingestion, contracts, warehouse, CI
-- [ ] Phase 1 · asset scoring and the monthly contribution order
+- [x] Phase 1 · fundamentals from CVM filings, asset scoring and the monthly buy order
+- [ ] Phase 1b · Streamlit app
 - [ ] Phase 2 · budget buckets, goals with Monte Carlo, dividends, tax, returns vs CDI and IBOV
 - [ ] Phase 3 · GenAI: investment theses as code, material-fact monitor (RAG) and a read-only portfolio agent
 

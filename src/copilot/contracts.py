@@ -125,6 +125,37 @@ cvm_fii_monthly = DataFrameSchema(
     coerce=True,
 )
 
+cvm_share_count = DataFrameSchema(
+    {
+        "doc": Column(str, Check.isin(["DFP", "ITR"])),
+        "cnpj": Column(str),
+        "ref_date": Column("datetime64[ns]"),
+        "version": Column("int64"),
+        "on_shares": Column(float, Check.ge(0), nullable=True),
+        "pn_shares": Column(float, Check.ge(0), nullable=True),
+        "total_shares": Column(float, Check.ge(0), nullable=True),
+        "on_treasury": Column(float, Check.ge(0), nullable=True),
+        "pn_treasury": Column(float, Check.ge(0), nullable=True),
+    },
+    checks=[Check(lambda d: d["total_shares"].notna().mean() > 0.9 if len(d) else True,
+                  error="share counts missing for most companies: layout changed?")],
+    unique=["cnpj", "ref_date"],
+    strict=True,
+    coerce=True,
+)
+
+cvm_fii_registry = DataFrameSchema(
+    {
+        "cnpj": Column(str),
+        "fund_name": Column(str, nullable=True),
+        "isin": Column(str, Check.str_matches(r"^BR[A-Z0-9]{10}$")),
+        "ref_date": Column("datetime64[ns]"),
+    },
+    unique=["isin"],
+    strict=True,
+    coerce=True,
+)
+
 investor_trades = DataFrameSchema(
     {
         "trade_date": Column("datetime64[ns]"),
@@ -178,6 +209,8 @@ ALL = {
     "cvm_tickers": cvm_tickers,
     "cvm_statements": cvm_statements,
     "cvm_fii_monthly": cvm_fii_monthly,
+    "cvm_share_count": cvm_share_count,
+    "cvm_fii_registry": cvm_fii_registry,
     "investor_trades": investor_trades,
     "investor_events": investor_events,
     "balances": balances,

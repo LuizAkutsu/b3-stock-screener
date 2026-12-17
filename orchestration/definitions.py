@@ -16,6 +16,7 @@ from dagster_dbt import DbtCliResource, DbtProject, dbt_assets
 
 from copilot.settings import get_settings
 from copilot.sources import b3_cotahist, bcb_sgs, cvm, investor, tesouro
+from copilot.storage import ensure_all_datasets
 
 ROOT = Path(__file__).resolve().parents[1]
 DBT_DIR = ROOT / "dbt"
@@ -65,25 +66,48 @@ def cvm_ipe() -> dg.MaterializeResult:
 
 @dg.asset(group_name=INGESTION, kinds={"python", "parquet"}, description="CVM FCA: ticker to company mapping.")
 def cvm_tickers() -> dg.MaterializeResult:
-    return dg.MaterializeResult(metadata={"rows": cvm.ingest_fca(get_settings(), date.today().year)})
+    st, y = get_settings(), date.today().year
+    return dg.MaterializeResult(metadata={str(y - 1): cvm.ingest_fca(st, y - 1), str(y): cvm.ingest_fca(st, y)})
 
 
-@dg.asset(group_name=INGESTION, kinds={"python", "parquet"},
-          description="CVM DFP (annual) and ITR (quarterly) statements: assets, liabilities, income.")
-def cvm_statements() -> dg.MaterializeResult:
+@dg.multi_asset(
+    group_name=INGESTION,
+    specs=[
+        dg.AssetSpec("cvm_statements", kinds={"python", "parquet"},
+                     description="CVM DFP (6 years) and ITR (2 years): income, balance and dividends paid."),
+        dg.AssetSpec("cvm_share_count", kinds={"python", "parquet"},
+                     description="Shares issued and in treasury per company, from the same filings."),
+    ],
+    can_subset=False,
+)
+def cvm_statements():
     st, y = get_settings(), date.today().year
     meta = {}
-    for doc, year in (("DFP", y - 1), ("ITR", y), ("ITR", y - 1)):
+    # six annual reports for 5-year growth, two years of quarterlies for trailing-twelve-month figures
+    for doc, year in [("DFP", y - k) for k in range(1, 7)] + [("ITR", y), ("ITR", y - 1)]:
         try:
             meta[f"{doc}_{year}"] = cvm.ingest_statements(st, doc, year)
         except Exception as exc:  # a year that is not published yet is expected early in January
             meta[f"{doc}_{year}"] = f"skipped: {exc.__class__.__name__}"
-    return dg.MaterializeResult(metadata=meta)
+    yield dg.MaterializeResult(asset_key="cvm_statements", metadata=meta)
+    yield dg.MaterializeResult(asset_key="cvm_share_count")
 
 
-@dg.asset(group_name=INGESTION, kinds={"python", "parquet"}, description="CVM monthly report of real-estate funds.")
-def cvm_fii_monthly() -> dg.MaterializeResult:
-    return dg.MaterializeResult(metadata={"rows": cvm.ingest_fii(get_settings(), date.today().year)})
+@dg.multi_asset(
+    group_name=INGESTION,
+    specs=[
+        dg.AssetSpec("cvm_fii_monthly", kinds={"python", "parquet"},
+                     description="CVM monthly report of real-estate funds: NAV per share, dividend yield."),
+        dg.AssetSpec("cvm_fii_registry", kinds={"python", "parquet"},
+                     description="FII CNPJ to ISIN, to match each fund to its B3 ticker."),
+    ],
+    can_subset=False,
+)
+def cvm_fii_monthly():
+    st, y = get_settings(), date.today().year
+    meta = {str(y - 1): cvm.ingest_fii(st, y - 1), str(y): cvm.ingest_fii(st, y)}
+    yield dg.MaterializeResult(asset_key="cvm_fii_monthly", metadata=meta)
+    yield dg.MaterializeResult(asset_key="cvm_fii_registry")
 
 
 @dg.multi_asset(
@@ -107,6 +131,7 @@ def investor_inbox():
 
 @dbt_assets(manifest=dbt_project.manifest_path, project=dbt_project)
 def warehouse(context: dg.AssetExecutionContext, dbt: DbtCliResource):
+    ensure_all_datasets(get_settings())
     yield from dbt.cli(["build"], context=context).stream()
 
 

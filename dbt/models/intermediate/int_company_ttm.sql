@@ -1,0 +1,53 @@
+-- Trailing-twelve-month flows per company, from the latest filing:
+--   year-end filing  -> the annual figure
+--   quarterly filing -> YTD(this year) + annual(last year) - YTD(same quarter last year)
+with lines as (
+    select cnpj, doc, period_end, is_ytd,
+        case
+            when statement = 'DRE' and account_code = '3.01' then 'revenue'
+            when statement = 'DRE' and account_code = '3.05' then 'ebit'
+            when statement = 'DRE' and account_code = '3.11' then 'net_income_total'
+            when statement = 'DRE' and account_code = '3.11.01' then 'net_income_parent'
+            when statement = 'DFC' then 'dividends_paid'
+        end as metric,
+        value_brl
+    from {{ ref('stg_cvm_statements') }}
+    where is_ytd and statement in ('DRE', 'DFC')
+),
+by_period as (
+    select cnpj, period_end, metric,
+           case when metric = 'dividends_paid' then abs(sum(value_brl)) else sum(value_brl) end as value
+    from lines
+    where metric is not null
+    group by cnpj, period_end, metric
+),
+latest as (
+    select cnpj, max(period_end) as period_end
+    from by_period where metric = 'revenue'
+    group by cnpj
+),
+ttm as (
+    select l.cnpj, l.period_end, cur.metric,
+        case
+            when month(l.period_end) = 12 then cur.value
+            else cur.value + annual.value - prior.value
+        end as value
+    from latest l
+    join by_period cur on cur.cnpj = l.cnpj and cur.period_end = l.period_end
+    left join by_period annual
+        on annual.cnpj = l.cnpj and annual.metric = cur.metric
+       and annual.period_end = make_date(year(l.period_end) - 1, 12, 31)
+    left join by_period prior
+        on prior.cnpj = l.cnpj and prior.metric = cur.metric
+       and prior.period_end = (l.period_end - interval 1 year)::date
+)
+select
+    cnpj,
+    period_end as ttm_end,
+    max(case when metric = 'revenue' then value end) as revenue_ttm,
+    max(case when metric = 'ebit' then value end) as ebit_ttm,
+    coalesce(max(case when metric = 'net_income_parent' then value end),
+             max(case when metric = 'net_income_total' then value end)) as net_income_ttm,
+    coalesce(max(case when metric = 'dividends_paid' then value end), 0) as dividends_ttm
+from ttm
+group by cnpj, period_end

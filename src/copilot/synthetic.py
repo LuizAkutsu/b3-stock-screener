@@ -156,9 +156,80 @@ def generate(settings: Settings, start: date, end: date) -> dict[str, int]:
                         "balance_brl": f"{base * (1.008 ** k) + rng.normal(0, 200):.2f}"})
     pd.DataFrame(bal).to_csv(settings.inbox_dir / "balances_ficticios.csv", index=False)
 
+    counts.update(_fundamentals(settings, rng, end, closes))
+
     for r in investor.process_inbox(settings):
         counts[r.kind] = r.rows
     return counts
+
+
+# company fundamentals: revenue (R$ bn), EBIT margin, net margin, equity (R$ bn), shares (bn), payout
+COMPANIES = {
+    "BBAS3": (280.0, 0.22, 0.13, 190.0, 5.7, 0.40),
+    "ABEV3": (85.0, 0.24, 0.17, 90.0, 15.7, 0.70),
+    "B3SA3": (10.5, 0.55, 0.40, 20.0, 5.3, 0.80),
+    "ELET3": (40.0, 0.28, 0.12, 110.0, 2.2, 0.30),
+    "SUZB3": (48.0, 0.35, 0.18, 75.0, 1.24, 0.30),
+    "RENT3": (40.0, 0.25, 0.05, 25.0, 1.07, 0.25),
+}
+
+
+def _fundamentals(settings: Settings, rng: np.random.Generator, end: date, closes: dict) -> dict[str, int]:
+    """CVM-shaped tickers, statements, share counts and FII reports for the fictional universe."""
+    y = end.year
+    last_q = pd.Timestamp(end).to_period("Q").start_time - pd.Timedelta(days=1)  # last closed quarter
+    if last_q.month == 12:
+        last_q = last_q - pd.offsets.QuarterEnd()
+    tickers, statements, shares = [], [], []
+    for i, (ticker, (rev, m_ebit, m_net, equity, n_shares, payout)) in enumerate(COMPANIES.items()):
+        cnpj, code = f"00.000.000/0001-{i:02d}", str(1000 + i)
+        tickers.append({"cnpj": cnpj, "company": f"{ticker[:4]} SA", "cvm_code": code, "ticker": ticker,
+                        "security_type": "Ações Ordinárias", "market": "Bolsa", "ref_date": pd.Timestamp(y, 1, 1)})
+
+        def line(doc, st, ref, start, acct, name, value, _cnpj=cnpj, _code=code, _ticker=ticker):
+            statements.append({"doc": doc, "statement": st, "cnpj": _cnpj, "cvm_code": _code,
+                               "company": f"{_ticker[:4]} SA", "ref_date": ref, "version": 1,
+                               "period_start": start, "period_end": ref, "account_code": acct,
+                               "account_name": name, "value_brl": value})
+
+        def flows(doc, ref, frac, growth, _rev=rev, _me=m_ebit, _mn=m_net, _po=payout):
+            r = _rev * 1e9 * growth * frac
+            jan1 = pd.Timestamp(ref.year, 1, 1)
+            line(doc, "DRE", ref, jan1, "3.01", "Receita", r)
+            line(doc, "DRE", ref, jan1, "3.05", "EBIT", r * _me)
+            line(doc, "DRE", ref, jan1, "3.11", "Lucro", r * _mn)
+            line(doc, "DFC", ref, jan1, "6.03.05", "Dividendos pagos", -r * _mn * _po)
+
+        for k in range(1, 7):  # six annual reports, ~6% a year growth
+            flows("DFP", pd.Timestamp(y - k, 12, 31), 1.0, (1.06 + rng.normal(0, 0.01)) ** (-k))
+        for yy in (last_q.year, last_q.year - 1):  # year-to-date at the last closed quarter, this and last year
+            ref = pd.Timestamp(yy, last_q.month, last_q.day)
+            flows("ITR", ref, last_q.month / 12, 1.06 ** (yy - y))
+        ref = pd.Timestamp(last_q)
+        for st, acct, val in (("BPP", "2.03", equity * 1e9), ("BPP", "2.02.01", equity * 0.4e9),
+                              ("BPA", "1.01.01", equity * 0.1e9)):
+            statements.append({"doc": "ITR", "statement": st, "cnpj": cnpj, "cvm_code": code,
+                               "company": f"{ticker[:4]} SA", "ref_date": ref, "version": 1, "period_start": None,
+                               "period_end": ref, "account_code": acct, "account_name": acct, "value_brl": val})
+        shares.append({"doc": "ITR", "cnpj": cnpj, "ref_date": ref, "version": 1, "on_shares": n_shares * 1e9,
+                       "pn_shares": 0.0, "total_shares": n_shares * 1e9, "on_treasury": 0.0, "pn_treasury": 0.0})
+
+    write_lake(settings, "cvm_tickers", "synthetic", pd.DataFrame(tickers), contracts.cvm_tickers)
+    write_lake(settings, "cvm_statements", "synthetic", pd.DataFrame(statements), contracts.cvm_statements)
+    write_lake(settings, "cvm_share_count", "synthetic", pd.DataFrame(shares), contracts.cvm_share_count)
+
+    registry, monthly = [], []
+    for j, (ticker, nav) in enumerate((("MXRF11", 9.6), ("VISC11", 112.0))):
+        cnpj = f"11.111.111/0001-{j:02d}"
+        registry.append({"cnpj": cnpj, "fund_name": ticker, "isin": f"BR{ticker[:4]}ACNOR0",
+                         "ref_date": pd.Timestamp(y, 1, 1)})
+        for m in pd.date_range(end=pd.Timestamp(end), periods=12, freq="MS"):
+            monthly.append({"cnpj": cnpj, "ref_date": m, "nav_per_share": nav * (1 + rng.normal(0, 0.01)),
+                            "dividend_yield_month": 0.009 + rng.normal(0, 0.0005), "shareholders": 1e5,
+                            "net_assets": nav * 1e8})
+    write_lake(settings, "cvm_fii_registry", "synthetic", pd.DataFrame(registry), contracts.cvm_fii_registry)
+    write_lake(settings, "cvm_fii_monthly", "synthetic", pd.DataFrame(monthly), contracts.cvm_fii_monthly)
+    return {"cvm_statements": len(statements), "cvm_share_count": len(shares), "cvm_fii_monthly": len(monthly)}
 
 
 def default_window(today: date | None = None) -> tuple[date, date]:

@@ -15,3 +15,15 @@ models:
     columns:
       - name: month
         tests: [unique, not_null]
+  - name: mart_asset_scores
+    description: Wallet, average-price and fundamentals scores per asset, same formulas as the original sheet.
+    columns:
+      - name: ticker
+        tests: [unique, not_null]
+  - name: mart_contribution_order
+    description: This month's buy order in whole shares.
+    columns:
+      - name: ticker
+        tests: [unique]
+      - name: shares
+        tests: [not_null]
