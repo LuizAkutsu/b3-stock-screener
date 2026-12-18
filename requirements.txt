@@ -1,1 +1,1 @@
-.[app,pipeline]
+-e .[app,pipeline]
