@@ -44,7 +44,7 @@ jobs:
           copilot export-public --out snapshots
       - name: Publish the snapshot (the app redeploys from it)
         run: |
-          git config user.name "portfolio-copilot bot"
+          git config user.name "b3-stock-screener bot"
           git config user.email "actions@users.noreply.github.com"
           git add snapshots
           git diff --cached --quiet || git commit -m "snapshot: market data $(date -u +%Y-%m-%d)"
