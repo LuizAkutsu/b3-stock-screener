@@ -23,9 +23,13 @@ def marts(tmp_path_factory):
     return data / "marts"
 
 
-def test_app_renders_and_reacts_to_the_amount(marts, monkeypatch):
-    monkeypatch.setenv("COPILOT_MARTS_DIR", str(marts))
-    at = AppTest.from_file(str(ROOT / "app" / "streamlit_app.py"), default_timeout=60).run()
+def test_app_renders_and_reacts_to_the_amount(marts):
+    def page(folder):
+        from copilot.dashboard import main
+
+        main(marts_dir=folder, allow_demo=False)
+
+    at = AppTest.from_function(page, kwargs={"folder": str(marts)}, default_timeout=60).run()
     assert not at.exception
     assert [t.label for t in at.tabs][:2] == ["Overview", "This month's contribution"]
     spent_before = [m.value for m in at.metric if m.label == "Spent"][0]

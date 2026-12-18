@@ -27,3 +27,8 @@ models:
         tests: [unique]
       - name: shares
         tests: [not_null]
+  - name: mart_screener
+    description: Every listed stock and FII with fundamentals, for the public screener.
+    columns:
+      - name: ticker
+        tests: [unique, not_null]

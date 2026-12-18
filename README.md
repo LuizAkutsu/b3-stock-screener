@@ -105,6 +105,7 @@ tests/                parser and contract tests
 - [x] Phase 0 · ingestion, contracts, warehouse, CI
 - [x] Phase 1 · fundamentals from CVM filings, asset scoring and the monthly buy order
 - [x] Phase 1b · Streamlit app: allocation vs target, an interactive monthly order, ranking, net worth, theses
+- [x] Public app · market-wide screener (≈590 stocks and FIIs, CVM-based fundamentals, Greenblatt magic formula, macro rates), refreshed every weekday
 - [ ] Phase 2 · budget buckets, goals with Monte Carlo, dividends, tax, returns vs CDI and IBOV
 - [ ] Phase 3 · GenAI: investment theses as code, material-fact monitor (RAG) and a read-only portfolio agent
 

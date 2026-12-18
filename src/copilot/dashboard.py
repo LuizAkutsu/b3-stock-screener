@@ -56,7 +56,10 @@ def load(folder: str) -> dict[str, pd.DataFrame]:
 
 
 def main(marts_dir: str | Path | None = None, allow_demo: bool = True, repo_root: str | Path | None = None) -> None:
-    st.set_page_config(page_title="Portfolio Copilot", page_icon="📈", layout="wide")
+    try:
+        st.set_page_config(page_title="Portfolio Copilot", page_icon="📈", layout="wide")
+    except st.errors.StreamlitAPIException:
+        pass  # already set by a multipage entry point
     root = Path(repo_root or REPO)
     folder = Path(marts_dir or os.environ.get("COPILOT_MARTS_DIR") or root / "data" / "marts")
     demo = not (folder / "asset_scores.parquet").exists()

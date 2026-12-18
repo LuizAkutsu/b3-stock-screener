@@ -41,6 +41,9 @@ def main(argv: list[str] | None = None) -> None:
     e = sub.add_parser("export-marts", help="write the app's tables to parquet (data/marts)")
     e.add_argument("--out", default=None)
 
+    pe = sub.add_parser("export-public", help="write the public screener snapshot")
+    pe.add_argument("--out", default="snapshots")
+
     args = p.parse_args(argv)
     st = get_settings()
     if args.cmd == "synthetic":
@@ -64,6 +67,10 @@ def main(argv: list[str] | None = None) -> None:
               "dfp": lambda s, y: cvm.ingest_statements(s, "DFP", y),
               "itr": lambda s, y: cvm.ingest_statements(s, "ITR", y)}[args.dataset]
         out = {"rows": fn(st, args.year)}
+    elif args.cmd == "export-public":
+        from copilot.marts import export_public
+
+        out = export_public(st, args.out)
     elif args.cmd == "export-marts":
         from copilot.marts import export
 

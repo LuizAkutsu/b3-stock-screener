@@ -37,3 +37,45 @@ def export(settings: Settings, out: str | None = None) -> dict[str, int]:
         counts[name] = len(df)
     con.close()
     return counts
+
+
+def macro_snapshot(settings: Settings) -> dict[str, float | str | None]:
+    """Selic target, CDI and IPCA over 12 months, USD/BRL and the longest Tesouro IPCA+ real rate."""
+    lake = settings.lake_dir
+    con = duckdb.connect()
+    out: dict[str, float | str | None] = {}
+
+    def one(sql: str):
+        try:
+            rows = con.execute(sql).fetchall()
+            return rows[0][0] if rows else None
+        except (duckdb.Error, IndexError):
+            return None
+
+    bcb = f"read_parquet('{lake}/bcb_series/*.parquet', union_by_name=true)"
+    out["selic_pct"] = one(f"select value from {bcb} where series_code = 432 order by ref_date desc limit 1")
+    out["cdi_12m_pct"] = one(f"""select (exp(sum(ln(1 + value / 100))) - 1) * 100 from {bcb}
+        where series_code = 12
+          and ref_date > (select max(ref_date) from {bcb} where series_code = 12) - interval 1 year""")
+    out["ipca_12m_pct"] = one(f"""select (exp(sum(ln(1 + value / 100))) - 1) * 100 from (
+        select value from {bcb} where series_code = 433 order by ref_date desc limit 12)""")
+    out["usdbrl"] = one(f"select value from {bcb} where series_code = 1 order by ref_date desc limit 1")
+    td = f"read_parquet('{lake}/tesouro_bonds/*.parquet', union_by_name=true)"
+    out["ipca_plus_long_pct"] = one(f"""select rate_buy from {td} where bond_type = 'Tesouro IPCA+'
+        and base_date = (select max(base_date) from {td}) order by maturity desc limit 1""")
+    out["as_of"] = one(f"select max(ref_date)::varchar from {bcb}")
+    return out
+
+
+def export_public(settings: Settings, out: str | Path) -> dict[str, int]:
+    """Public, non-personal snapshot for the screener app: market-wide fundamentals and macro rates."""
+    import pandas as pd
+
+    folder = Path(out)
+    folder.mkdir(parents=True, exist_ok=True)
+    con = duckdb.connect(str(settings.warehouse_path))
+    screener = con.sql("select * from mart_screener order by ticker").df()
+    con.close()
+    screener.to_parquet(folder / "screener.parquet", index=False)
+    pd.DataFrame([macro_snapshot(settings)]).to_parquet(folder / "macro.parquet", index=False)
+    return {"screener": len(screener)}

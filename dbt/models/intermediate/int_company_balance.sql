@@ -30,6 +30,8 @@ select
     l.cnpj,
     max(l.period_end) as balance_date,
     max(e.value_brl) as equity_total,
+    -- banks and insurers file equity outside 2.03 (another chart of accounts)
+    coalesce(max(e.account_code) <> '2.03', false) as is_financial,
     max(e.value_brl) - coalesce(max(m.value_brl), 0) as equity_parent,
     coalesce(sum(case when l.statement = 'BPP' and l.account_code in ('2.01.04', '2.02.01') then l.value_brl end), 0)
         as gross_debt,
