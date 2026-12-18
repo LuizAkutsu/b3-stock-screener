@@ -25,12 +25,16 @@ dbt_project.prepare_if_dev()
 
 INGESTION = "ingestion"
 
+# Public sources go down for minutes at a time (BCB and Tesouro at night, mostly). Try again later in the same
+# run before turning red: 3 attempts, 2 then 4 minutes apart.
+SOURCE_RETRY = dg.RetryPolicy(max_retries=2, delay=120, backoff=dg.Backoff.EXPONENTIAL)
+
 
 class LookbackConfig(dg.Config):
     days: int = 7
 
 
-@dg.asset(group_name=INGESTION, kinds={"python", "parquet"},
+@dg.asset(group_name=INGESTION, retry_policy=SOURCE_RETRY, kinds={"python", "parquet"},
           description="B3 COTAHIST official closes. Reloads a rolling window, so late files and fixes are caught.")
 def b3_prices_daily(context: dg.AssetExecutionContext, config: LookbackConfig) -> dg.MaterializeResult:
     st = get_settings()
@@ -46,25 +50,28 @@ def b3_prices_daily(context: dg.AssetExecutionContext, config: LookbackConfig) -
                                           "last_session": max(sessions) if sessions else None})
 
 
-@dg.asset(group_name=INGESTION, kinds={"python", "parquet"}, description="CDI, Selic, IPCA and PTAX from BCB SGS.")
+@dg.asset(group_name=INGESTION, retry_policy=SOURCE_RETRY, kinds={"python", "parquet"},
+          description="CDI, Selic, IPCA and PTAX from BCB SGS.")
 def bcb_series() -> dg.MaterializeResult:
     counts = bcb_sgs.ingest_all(get_settings(), date(2015, 1, 1), date.today())
     return dg.MaterializeResult(metadata={str(k): v for k, v in counts.items()})
 
 
-@dg.asset(group_name=INGESTION, kinds={"python", "parquet"}, description="Tesouro Direto daily rates and prices.")
+@dg.asset(group_name=INGESTION, retry_policy=SOURCE_RETRY, kinds={"python", "parquet"},
+          description="Tesouro Direto daily rates and prices.")
 def tesouro_bonds() -> dg.MaterializeResult:
     return dg.MaterializeResult(metadata={"rows": tesouro.ingest(get_settings())})
 
 
-@dg.asset(group_name=INGESTION, kinds={"python", "parquet"},
+@dg.asset(group_name=INGESTION, retry_policy=SOURCE_RETRY, kinds={"python", "parquet"},
           description="CVM IPE: material facts and filings, current and previous year.")
 def cvm_ipe() -> dg.MaterializeResult:
     st, y = get_settings(), date.today().year
     return dg.MaterializeResult(metadata={str(y - 1): cvm.ingest_ipe(st, y - 1), str(y): cvm.ingest_ipe(st, y)})
 
 
-@dg.asset(group_name=INGESTION, kinds={"python", "parquet"}, description="CVM FCA: ticker to company mapping.")
+@dg.asset(group_name=INGESTION, retry_policy=SOURCE_RETRY, kinds={"python", "parquet"},
+          description="CVM FCA: ticker to company mapping.")
 def cvm_tickers() -> dg.MaterializeResult:
     st, y = get_settings(), date.today().year
     return dg.MaterializeResult(metadata={str(y - 1): cvm.ingest_fca(st, y - 1), str(y): cvm.ingest_fca(st, y)})
@@ -72,6 +79,7 @@ def cvm_tickers() -> dg.MaterializeResult:
 
 @dg.multi_asset(
     group_name=INGESTION,
+    retry_policy=SOURCE_RETRY,
     specs=[
         dg.AssetSpec("cvm_statements", kinds={"python", "parquet"},
                      description="CVM DFP (6 years) and ITR (2 years): income, balance and dividends paid."),
@@ -95,6 +103,7 @@ def cvm_statements():
 
 @dg.multi_asset(
     group_name=INGESTION,
+    retry_policy=SOURCE_RETRY,
     specs=[
         dg.AssetSpec("cvm_fii_monthly", kinds={"python", "parquet"},
                      description="CVM monthly report of real-estate funds: NAV per share, dividend yield."),
@@ -112,6 +121,7 @@ def cvm_fii_monthly():
 
 @dg.multi_asset(
     group_name=INGESTION,
+    retry_policy=SOURCE_RETRY,
     specs=[
         dg.AssetSpec("investor_trades", kinds={"python", "parquet"}, description="Trades from your B3 export."),
         dg.AssetSpec("investor_events", kinds={"python", "parquet"},

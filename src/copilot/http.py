@@ -7,7 +7,7 @@ from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
 
 USER_AGENT = "portfolio-copilot/0.1 (+https://github.com/LuizAkutsu/portfolio-copilot)"
-DEFAULT_TIMEOUT = 60
+DEFAULT_TIMEOUT = (15, 90)  # connect, read
 
 
 class SourceUnavailable(RuntimeError):
@@ -17,7 +17,9 @@ class SourceUnavailable(RuntimeError):
 def session() -> requests.Session:
     s = requests.Session()
     retry = Retry(
-        total=5,
+        total=4,
+        connect=4,
+        read=2,
         backoff_factor=2,
         status_forcelist=(429, 500, 502, 503, 504),
         allowed_methods=("GET", "HEAD"),
@@ -30,7 +32,7 @@ def session() -> requests.Session:
     return s
 
 
-def get_bytes(url: str, *, params: dict | None = None, timeout: int = DEFAULT_TIMEOUT) -> bytes:
+def get_bytes(url: str, *, params: dict | None = None, timeout: int | tuple = DEFAULT_TIMEOUT) -> bytes:
     with session() as s:
         resp = s.get(url, params=params, timeout=timeout)
         if resp.status_code == 404:
