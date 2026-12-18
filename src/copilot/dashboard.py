@@ -6,7 +6,6 @@ Used by app/streamlit_app.py in this repo (demo) and by the private data repo (r
 from __future__ import annotations
 
 import os
-import subprocess
 from pathlib import Path
 
 import altair as alt
@@ -15,7 +14,7 @@ import streamlit as st
 
 from copilot.allocation import build_order
 
-REPO = Path(__file__).resolve().parents[2]  # only meaningful in a source checkout (demo build)
+REPO = Path(__file__).resolve().parents[2]  # source checkout; deployed apps pass repo_root explicitly
 
 
 def brl(v: float) -> str:
@@ -29,15 +28,26 @@ def pct(v: float, digits: int = 1) -> str:
     return "–" if pd.isna(v) else f"{v * 100:.{digits}f}%"
 
 
-@st.cache_resource(show_spinner="Building the demo portfolio (first run only)...")
-def build_demo() -> Path:
-    data = REPO / "data" / "demo"
-    env = {**os.environ, "COPILOT_DATA_DIR": str(data)}
-    subprocess.run(["copilot", "synthetic"], check=True, env=env, cwd=REPO, capture_output=True)
-    subprocess.run(["dbt", "build", "--profiles-dir", "."], check=True, env=env, cwd=REPO / "dbt",
-                   capture_output=True)
-    subprocess.run(["copilot", "export-marts"], check=True, env=env, cwd=REPO, capture_output=True)
-    return data / "marts"
+@st.cache_resource(show_spinner="Building the demo portfolio (first run only, about a minute)...")
+def build_demo(repo_root: str) -> Path:
+    """Fictional portfolio through the real parsers and dbt, in-process (no shell commands needed)."""
+    from dbt.cli.main import dbtRunner
+
+    from copilot.marts import export
+    from copilot.settings import get_settings
+    from copilot.synthetic import default_window, generate
+
+    root = Path(repo_root)
+    os.environ["COPILOT_DATA_DIR"] = str(root / "data" / "demo")
+    settings = get_settings()
+    if not (settings.data_dir / "marts" / "asset_scores.parquet").exists():
+        generate(settings, *default_window())
+        project = str(root / "dbt")
+        result = dbtRunner().invoke(["build", "--project-dir", project, "--profiles-dir", project, "--quiet"])
+        if not result.success:
+            raise RuntimeError(f"dbt build failed: {result.exception}")
+        export(settings)
+    return settings.data_dir / "marts"
 
 
 @st.cache_data(ttl=600)
@@ -45,15 +55,16 @@ def load(folder: str) -> dict[str, pd.DataFrame]:
     return {p.stem: pd.read_parquet(p) for p in Path(folder).glob("*.parquet")}
 
 
-def main(marts_dir: str | Path | None = None, allow_demo: bool = True) -> None:
+def main(marts_dir: str | Path | None = None, allow_demo: bool = True, repo_root: str | Path | None = None) -> None:
     st.set_page_config(page_title="Portfolio Copilot", page_icon="📈", layout="wide")
-    folder = Path(marts_dir or os.environ.get("COPILOT_MARTS_DIR") or REPO / "data" / "marts")
+    root = Path(repo_root or REPO)
+    folder = Path(marts_dir or os.environ.get("COPILOT_MARTS_DIR") or root / "data" / "marts")
     demo = not (folder / "asset_scores.parquet").exists()
     if demo:
         if not allow_demo:
             st.error(f"No exported tables in {folder}. Run the pipeline and `copilot export-marts` first.")
             st.stop()
-        folder = build_demo()
+        folder = build_demo(str(root))
     data = load(str(folder))
     render(data, demo)
 

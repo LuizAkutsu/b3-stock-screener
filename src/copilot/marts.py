@@ -29,7 +29,7 @@ TABLES = {
 def export(settings: Settings, out: str | None = None) -> dict[str, int]:
     folder = Path(out) if out else settings.data_dir / "marts"
     folder.mkdir(parents=True, exist_ok=True)
-    con = duckdb.connect(str(settings.warehouse_path), read_only=True)
+    con = duckdb.connect(str(settings.warehouse_path))  # same mode as dbt, which may still hold it in-process
     counts = {}
     for name, sql in TABLES.items():
         df = con.sql(sql).df()
