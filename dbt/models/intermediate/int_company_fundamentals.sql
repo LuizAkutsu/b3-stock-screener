@@ -10,13 +10,14 @@ with prices as (
     qualify row_number() over (partition by p.ticker order by p.trade_date desc) = 1
 ),
 company_prices as (
-    -- price of each share class of a company: ON = ticker ending in 3, PN = 4, 5 or 6 (most traded)
+    -- price of each share class: ON = ticker ending in 3, PN = 4, 5 or 6 (most traded). Every class traded on B3
+    -- counts, matched by the 4-letter root, even when the CVM form lists only one of them.
     select t.cnpj,
-        max(case when regexp_matches(t.ticker, '^[A-Z0-9]{4}3$') then p.close end) as on_price,
-        arg_max(case when regexp_matches(t.ticker, '^[A-Z0-9]{4}[456]$') then p.close end,
-                case when regexp_matches(t.ticker, '^[A-Z0-9]{4}[456]$') then p.avg_volume end) as pn_price
-    from {{ ref('stg_cvm_tickers') }} t
-    join prices p using (ticker)
+        max(case when regexp_matches(p.ticker, '^[A-Z0-9]{4}3$') then p.close end) as on_price,
+        arg_max(case when regexp_matches(p.ticker, '^[A-Z0-9]{4}[456]$') then p.close end,
+                case when regexp_matches(p.ticker, '^[A-Z0-9]{4}[456]$') then p.avg_volume end) as pn_price
+    from (select distinct cnpj, left(ticker, 4) as root from {{ ref('stg_cvm_tickers') }}) t
+    join prices p on left(p.ticker, 4) = t.root
     group by t.cnpj
 ),
 raw_cap as (

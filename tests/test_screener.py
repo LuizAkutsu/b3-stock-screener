@@ -44,4 +44,6 @@ def test_screener_page_renders_and_filters(snapshot):
     assert not at.exception
     total = at.subheader[0].value
     at.multiselect[0].set_value(["FII"]).run()
+    assert not at.exception
+    at.selectbox[0].set_value("P/B").run()
     assert not at.exception and at.subheader[0].value != total

@@ -1,4 +1,6 @@
--- Every listed stock and FII with official prices and CVM-based fundamentals: the public screener.
+-- Every listed stock, unit, FII, ETF and BDR with its official price and liquidity; stocks and FIIs also get
+-- CVM-based fundamentals. A ticker missing from the CVM reference form is matched to its company by the 4-letter
+-- root shared by every class of the same company (BPAC3 / BPAC11, KLBN3 / KLBN4).
 with last as (
     select ticker, short_name, bdi_code, close, trade_date
     from {{ ref('stg_prices') }}
@@ -7,32 +9,51 @@ with last as (
 liquidity as (
     select ticker, avg(volume_brl) as avg_volume_brl from {{ ref('stg_prices') }} group by ticker
 ),
-stocks as (
-    select
-        l.ticker, t.company as name,
-        case when l.ticker like '%11' then 'Unit' else 'Stock' end as type,
-        l.close, l.trade_date, q.avg_volume_brl,
-        c.market_cap, c.p_l, c.p_vp, c.dividend_yield, c.roe, c.roic, c.ebit_margin, c.net_margin,
-        c.revenue_cagr, c.net_debt_ebit, c.earnings_yield, c.enterprise_value, c.ttm_end, c.is_financial
-    from last l
-    join {{ ref('stg_cvm_tickers') }} t using (ticker)
-    join {{ ref('int_company_fundamentals') }} c on c.cnpj = t.cnpj
-    join liquidity q using (ticker)
-    where l.bdi_code = '02' and regexp_matches(l.ticker, '^[A-Z0-9]{4}([3-8]|11)$') and c.market_cap > 0
+by_root as (
+    select left(ticker, 4) as root, any_value(cnpj) as cnpj, any_value(company) as company
+    from {{ ref('stg_cvm_tickers') }}
+    group by left(ticker, 4)
+    having count(distinct cnpj) = 1
 ),
-fiis as (
-    select
-        l.ticker, l.short_name as name, 'FII' as type,
-        l.close, l.trade_date, q.avg_volume_brl,
-        null::double as market_cap, null::double as p_l, f.p_vp, f.dividend_yield,
-        null::double as roe, null::double as roic, null::double as ebit_margin, null::double as net_margin,
-        null::double as revenue_cagr, null::double as net_debt_ebit, null::double as earnings_yield,
-        null::double as enterprise_value, f.fii_ref_date as ttm_end, false as is_financial
+company_of as (
+    select l.ticker,
+           coalesce(t.cnpj, r.cnpj) as cnpj,
+           coalesce(t.company, r.company) as company
     from last l
-    join {{ ref('int_fii_match') }} f using (ticker)
-    join liquidity q using (ticker)
-    where l.bdi_code = '12'
+    left join {{ ref('stg_cvm_tickers') }} t using (ticker)
+    left join by_root r on r.root = left(l.ticker, 4)
+),
+typed as (
+    select l.*,
+        case
+            when l.bdi_code = '12' then 'FII'
+            when regexp_matches(l.ticker, '^[A-Z0-9]{4}3[2-5]$') then 'BDR'
+            when l.bdi_code = '14' then 'ETF'
+            when l.bdi_code = '02' and l.ticker like '%11' then 'Unit'
+            when l.bdi_code = '02' and regexp_matches(l.ticker, '^[A-Z0-9]{4}[3-8]$') then 'Stock'
+        end as type
+    from last l
 )
-select * from stocks
-union all
-select * from fiis
+select
+    t.ticker,
+    coalesce(co.company, t.short_name) as name,
+    t.type,
+    t.close,
+    t.trade_date,
+    q.avg_volume_brl,
+    c.market_cap,
+    c.p_l,
+    case when t.type = 'FII' then f.p_vp else c.p_vp end as p_vp,
+    case when t.type = 'FII' then f.dividend_yield else c.dividend_yield end as dividend_yield,
+    c.roe, c.roic, c.ebit_margin, c.net_margin, c.revenue_cagr, c.net_debt_ebit, c.earnings_yield,
+    c.enterprise_value,
+    case when t.type = 'FII' then f.fii_ref_date else c.ttm_end end as ttm_end,
+    coalesce(c.is_financial, false) as is_financial
+from typed t
+join liquidity q using (ticker)
+left join company_of co using (ticker)
+left join {{ ref('int_company_fundamentals') }} c
+    on c.cnpj = co.cnpj and t.type in ('Stock', 'Unit')
+left join {{ ref('int_fii_match') }} f
+    on f.ticker = t.ticker and t.type = 'FII'
+where t.type is not null

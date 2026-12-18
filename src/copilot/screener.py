@@ -39,9 +39,10 @@ def render(folder: str | Path) -> None:
         return
     df, macro = load(str(path))
 
-    st.title("Brazilian stock and REIT screener")
+    st.title("Brazilian market screener")
     asof = pd.to_datetime(df["trade_date"]).max()
-    st.caption(f"{len(df)} assets · official B3 closes until {asof:%d/%m/%Y} · fundamentals computed from CVM "
+    st.caption(f"{len(df)} stocks, FIIs, ETFs and BDRs · official B3 closes until {asof:%d/%m/%Y} "
+               "· fundamentals computed from CVM "
                "filings (trailing twelve months) · refreshed every weekday by an automated pipeline")
 
     if macro:
@@ -57,52 +58,68 @@ def render(folder: str | Path) -> None:
             "ipca_plus_long_pct") else ""))
         m[4].metric("USD/BRL", fmt(macro.get("usdbrl"), "", 4))
 
+    numeric = [c for c in COLUMNS if c not in ("ticker", "name", "type")]
     with st.sidebar:
         st.header("Filters")
-        types = st.multiselect("Type", ["Stock", "Unit", "FII"], default=["Stock", "Unit", "FII"])
+        all_types = ["Stock", "Unit", "FII", "ETF", "BDR"]
+        types = st.multiselect("Type", all_types, default=["Stock", "Unit", "FII"])
         liq = st.select_slider("Min. average daily volume (R$)", options=[0, 100_000, 500_000, 1_000_000,
-                               5_000_000, 20_000_000], value=1_000_000,
+                               5_000_000, 20_000_000], value=500_000,
                                format_func=lambda v: f"{v / 1e6:g} mi" if v >= 1e6 else f"{v / 1e3:g} mil")
         search = st.text_input("Search ticker or name")
-        st.subheader("Stocks")
-        pe = st.slider("P/E", 0.0, 50.0, (0.0, 50.0), 0.5)
-        roe_min = st.slider("Min. ROE (%)", -20, 50, -20)
-        nd = st.slider("Max. net debt / EBIT", -5.0, 10.0, 10.0, 0.5)
-        st.subheader("All")
-        pb_max = st.slider("Max. P/B", 0.0, 10.0, 10.0, 0.1)
-        dy_min = st.slider("Min. dividend yield (%)", 0.0, 20.0, 0.0, 0.5)
-        ranking = st.radio("Order by", ["Magic formula (Greenblatt)", "Dividend yield", "P/E", "P/B", "ROE",
-                                        "Market cap"])
+        chosen = st.multiselect("Filter by indicator", [COLUMNS[c] for c in numeric],
+                                default=["P/E", "Dividend yield", "ROE"])
+        ranges = {}
+        for label in chosen:
+            col = next(c for c, lab in COLUMNS.items() if lab == label)
+            vals = df[col].dropna() * (100 if col in PCT else 1)
+            if vals.empty:
+                continue
+            lo, hi = float(vals.quantile(0.01)), float(vals.quantile(0.99))
+            if lo == hi:
+                continue
+            step = 0.1 if col not in ("close", "avg_volume_brl", "market_cap") else max((hi - lo) / 200, 0.01)
+            suffix = " (%)" if col in PCT else ""
+            ranges[col] = st.slider(label + suffix, lo, hi, (lo, hi), step=step,
+                                    help="Assets without this indicator are hidden once you narrow the range.")
+        st.divider()
+        sort_options = ["Magic formula (Greenblatt)", *[COLUMNS[c] for c in numeric]]
+        ranking = st.selectbox("Order by", sort_options)
+        descending = st.toggle("Highest first", value=ranking in ("Dividend yield", "ROE", "ROIC",
+                                                                   "Market cap", "Avg daily volume"))
 
     view = df[df["type"].isin(types) & df["avg_volume_brl"].fillna(0).ge(liq)].copy()
     if search:
-        s = search.strip().upper()
-        view = view[view["ticker"].str.contains(s) | view["name"].fillna("").str.upper().str.contains(s)]
-    is_stock = view["type"] != "FII"
-    stock_ok = (view["p_l"].between(*pe) if pe != (0.0, 50.0) else True) & (
-        view["roe"].fillna(-9) * 100 >= roe_min if roe_min > -20 else True) & (
-        view["net_debt_ebit"].fillna(-99) <= nd if nd < 10 else True)
-    view = view[~is_stock | stock_ok]
-    if pb_max < 10:
-        view = view[view["p_vp"] <= pb_max]
-    if dy_min > 0:
-        view = view[view["dividend_yield"].fillna(0) * 100 >= dy_min]
+        q = search.strip().upper()
+        view = view[view["ticker"].str.contains(q, regex=False)
+                    | view["name"].fillna("").str.upper().str.contains(q, regex=False)]
+    for col, (lo, hi) in ranges.items():
+        full = df[col].dropna() * (100 if col in PCT else 1)
+        if (lo, hi) == (float(full.quantile(0.01)), float(full.quantile(0.99))):
+            continue  # untouched slider: keep everything, including assets without this indicator
+        v = view[col] * (100 if col in PCT else 1)
+        view = view[v.between(lo, hi)]
 
     view["magic_rank"] = magic_formula(view)
-    order = {"Magic formula (Greenblatt)": ("magic_rank", True), "Dividend yield": ("dividend_yield", False),
-             "P/E": ("p_l", True), "P/B": ("p_vp", True), "ROE": ("roe", False), "Market cap": ("market_cap", False)}
-    col, asc = order[ranking]
-    key = view[col].where(view[col] > 0) if col in ("p_l", "p_vp") else view[col]  # losses and negative book last
-    view = view.assign(_k=key).sort_values("_k", ascending=asc, na_position="last").drop(columns="_k")
+    if ranking.startswith("Magic"):
+        view = view.sort_values("magic_rank", na_position="last")
+    else:
+        col = next(c for c, lab in COLUMNS.items() if lab == ranking)
+        key = view[col].where(view[col] > 0) if col in ("p_l", "p_vp") else view[col]  # losses last
+        view = view.assign(_k=key).sort_values("_k", ascending=not descending, na_position="last").drop(
+            columns="_k")
+    view.insert(0, "row", range(1, len(view) + 1))
 
     st.subheader(f"{len(view)} assets")
-    table = view[["magic_rank", *COLUMNS]].rename(columns={**COLUMNS, "magic_rank": "Magic #"})
+    table = view[["row", *COLUMNS, "magic_rank"]].rename(columns={**COLUMNS, "row": "#", "magic_rank": "Magic #"})
     for c in PCT:
         table[COLUMNS[c]] = table[COLUMNS[c]] * 100
     st.dataframe(
         table, hide_index=True, width="stretch", height=640,
         column_config={
-            "Magic #": st.column_config.NumberColumn(format="%d"),
+            "#": st.column_config.NumberColumn(format="%d", width="small"),
+            "Magic #": st.column_config.NumberColumn(format="%d", help="Greenblatt rank within the filtered list; "
+                                                     "blank for banks, insurers, losses and non-stocks"),
             "Price": st.column_config.NumberColumn(format="R$ %.2f"),
             "Avg daily volume": st.column_config.NumberColumn(format="compact"),
             "Market cap": st.column_config.NumberColumn(format="compact"),
