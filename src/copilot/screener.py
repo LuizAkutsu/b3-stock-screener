@@ -39,7 +39,7 @@ def render(folder: str | Path) -> None:
         return
     df, macro = load(str(path))
 
-    st.title("Brazilian market screener")
+    st.title("B3 Stock Screener")
     asof = pd.to_datetime(df["trade_date"]).max()
     st.caption(f"{len(df)} stocks, FIIs, ETFs and BDRs · official B3 closes until {asof:%d/%m/%Y} "
                "· fundamentals computed from CVM "

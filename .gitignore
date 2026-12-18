@@ -13,3 +13,4 @@ dbt/target/
 dbt/logs/
 dbt/.user.yml
 .dagster/
+build/

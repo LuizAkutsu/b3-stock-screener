@@ -6,7 +6,7 @@ import requests
 from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
 
-USER_AGENT = "portfolio-copilot/0.1 (+https://github.com/LuizAkutsu/portfolio-copilot)"
+USER_AGENT = "b3-stock-screener/0.1 (+https://github.com/LuizAkutsu/b3-stock-screener)"
 DEFAULT_TIMEOUT = (15, 90)  # connect, read
 
 

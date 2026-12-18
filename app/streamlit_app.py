@@ -8,7 +8,7 @@ from copilot import dashboard, screener
 
 ROOT = Path(__file__).resolve().parents[1]
 
-st.set_page_config(page_title="Portfolio Copilot", page_icon="📈", layout="wide")
+st.set_page_config(page_title="B3 Stock Screener", page_icon="📈", layout="wide")
 page = st.navigation([
     st.Page(lambda: screener.render(ROOT / "snapshots"), title="Screener", icon="🔎", url_path="screener",
             default=True),

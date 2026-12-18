@@ -1,6 +1,11 @@
-# Portfolio Copilot
+# B3 Stock Screener
 
-A personal investment data platform that replaced a 17-tab spreadsheet. Official Brazilian market data is ingested on a
+**Live app: [b3-stock-screener.streamlit.app](https://b3-stock-screener.streamlit.app)**
+
+A free screener for every stock, FII, ETF and BDR listed on B3, with fundamentals computed from official CVM filings, plus the data platform behind it.
+
+
+It started as a personal investment data platform that replaced a 17-tab spreadsheet. Official Brazilian market data is ingested on a
 schedule, validated against data contracts, modelled in dbt on DuckDB and orchestrated by Dagster. Every rule that used to
 live in spreadsheet formulas (average price, target allocation, contribution order) is now a tested SQL or Python model.
 

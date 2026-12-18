@@ -3,7 +3,7 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "portfolio-copilot"
+name = "b3-stock-screener"
 version = "0.1.0"
 description = "Personal investment data platform: automated ingestion from official Brazilian sources, DuckDB + dbt, Dagster."
 readme = "README.md"
