@@ -98,8 +98,13 @@ def export_public(settings: Settings, out: str | Path, min_rows: int = MIN_PUBLI
         "F-Score": screener["f_score"], "F-Score sinais": screener["f_signals"],
         "EBIT/EV": screener["earnings_yield"], "Lucro Bruto/Ativos": screener["gross_profitability"],
         "Cresc. Ativos": screener["asset_growth"],
+        "Empresa": screener["name"], "Tipo": screener["type"].map(
+            {"Stock": "Ação", "Unit": "Unit", "FII": "FII", "ETF": "ETF", "BDR": "BDR"}),
     })
-    fundamentus = fundamentus[screener["type"].isin(["Stock", "Unit", "FII"]).values]
     fundamentus.round(6).to_csv(folder / "fundamentus.csv", index=False, encoding="utf-8")
-    pd.DataFrame([macro_snapshot(settings)]).to_parquet(folder / "macro.parquet", index=False)
+    macro, macro_file = macro_snapshot(settings), folder / "macro.parquet"
+    if macro_file.exists():  # a source that is down today keeps its last published value
+        last = pd.read_parquet(macro_file).iloc[0].to_dict()
+        macro = {k: last.get(k) if v is None else v for k, v in macro.items()}
+    pd.DataFrame([macro]).to_parquet(macro_file, index=False)
     return {"screener": len(screener)}

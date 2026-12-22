@@ -28,11 +28,15 @@ jobs:
           python-version: "3.12"
           cache: pip
       - run: pip install -e ".[dev,app,pipeline]"
-      - name: Daily sources (B3 prices, BCB, Tesouro, CVM filings)
+      - name: B3 prices
+        timeout-minutes: 12
         run: |
           mkdir -p "$DAGSTER_HOME" && (cd dbt && dbt parse --profiles-dir . -q)
-          dagster asset materialize -m orchestration.definitions \
-            --select b3_prices_daily,bcb_series,tesouro_bonds,cvm_ipe
+          dagster asset materialize -m orchestration.definitions --select b3_prices_daily
+      - name: Macro rates and CVM events (an outage here keeps the last good values and does not stop the screener)
+        continue-on-error: true
+        timeout-minutes: 8
+        run: dagster asset materialize -m orchestration.definitions --select bcb_series,tesouro_bonds,cvm_ipe
       - name: CVM tickers, statements and FII reports (the screener needs the whole market every run)
         run: |
           dagster asset materialize -m orchestration.definitions \
