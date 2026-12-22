@@ -67,7 +67,10 @@ def macro_snapshot(settings: Settings) -> dict[str, float | str | None]:
     return out
 
 
-def export_public(settings: Settings, out: str | Path) -> dict[str, int]:
+MIN_PUBLIC_ROWS = 1000  # the whole market has ~1,500 assets; far fewer means demo data or a broken source
+
+
+def export_public(settings: Settings, out: str | Path, min_rows: int = MIN_PUBLIC_ROWS) -> dict[str, int]:
     """Public, non-personal snapshot for the screener app: market-wide fundamentals and macro rates."""
     import pandas as pd
 
@@ -76,6 +79,21 @@ def export_public(settings: Settings, out: str | Path) -> dict[str, int]:
     con = duckdb.connect(str(settings.warehouse_path))
     screener = con.sql("select * from mart_screener order by ticker").df()
     con.close()
+    with_fundamentals = int(screener["p_vp"].notna().sum())
+    if len(screener) < min_rows or with_fundamentals < min_rows // 4:
+        raise RuntimeError(f"refusing to publish: {len(screener)} assets, {with_fundamentals} with fundamentals")
     screener.to_parquet(folder / "screener.parquet", index=False)
+    # Drop-in for the Fundamentus table in Google Sheets: same headers, fractions (0.1248 = 12.48%), dot decimals.
+    # =IMPORTDATA("https://raw.githubusercontent.com/LuizAkutsu/b3-stock-screener/main/snapshots/fundamentus.csv";
+    #             ",";"en_US")
+    fundamentus = pd.DataFrame({
+        "Papel": screener["ticker"], "Cotação": screener["close"], "P/L": screener["p_l"],
+        "P/VP": screener["p_vp"], "Div.Yield": screener["dividend_yield"], "Mrg Ebit": screener["ebit_margin"],
+        "Mrg. Líq.": screener["net_margin"], "ROIC": screener["roic"], "ROE": screener["roe"],
+        "Liq.2meses": screener["avg_volume_brl"], "Dív.Líq/ Patrim.": screener["net_debt_equity"],
+        "Cresc. Rec.5a": screener["revenue_cagr"], "Data": screener["trade_date"].astype(str).str[:10],
+    })
+    fundamentus = fundamentus[screener["type"].isin(["Stock", "Unit", "FII"]).values]
+    fundamentus.round(6).to_csv(folder / "fundamentus.csv", index=False, encoding="utf-8")
     pd.DataFrame([macro_snapshot(settings)]).to_parquet(folder / "macro.parquet", index=False)
     return {"screener": len(screener)}

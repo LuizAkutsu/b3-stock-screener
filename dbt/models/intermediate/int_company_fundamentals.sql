@@ -68,5 +68,6 @@ select
     coalesce(is_financial, false) as is_financial,
     market_cap + coalesce(gross_debt, 0) - coalesce(cash, 0) as enterprise_value,
     ebit_ttm / nullif(market_cap + coalesce(gross_debt, 0) - coalesce(cash, 0), 0) as earnings_yield,
-    (coalesce(gross_debt, 0) - coalesce(cash, 0)) / nullif(ebit_ttm, 0) as net_debt_ebit
+    (coalesce(gross_debt, 0) - coalesce(cash, 0)) / nullif(ebit_ttm, 0) as net_debt_ebit,
+    (coalesce(gross_debt, 0) - coalesce(cash, 0)) / nullif(equity_total, 0) as net_debt_equity
 from company

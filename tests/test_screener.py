@@ -29,8 +29,8 @@ def snapshot(tmp_path_factory):
     subprocess.run(["copilot", "synthetic"], check=True, env=env, capture_output=True)
     subprocess.run(["dbt", "build", "--profiles-dir", "."], check=True, env=env, cwd=ROOT / "dbt",
                    capture_output=True)
-    subprocess.run(["copilot", "export-public", "--out", str(data / "snapshots")], check=True, env=env,
-                   capture_output=True)
+    subprocess.run(["copilot", "export-public", "--min-rows", "1", "--out", str(data / "snapshots")],
+                   check=True, env=env, capture_output=True)
     return data / "snapshots"
 
 
@@ -47,3 +47,11 @@ def test_screener_page_renders_and_filters(snapshot):
     assert not at.exception
     at.selectbox[0].set_value("P/B").run()
     assert not at.exception and at.subheader[0].value != total
+
+
+def test_demo_data_is_never_published(snapshot):
+    env = {**os.environ, "COPILOT_DATA_DIR": str(snapshot.parent / "data")}
+    out = snapshot.parent / "refused"
+    r = subprocess.run(["copilot", "export-public", "--out", str(out)], env=env, capture_output=True, text=True)
+    assert r.returncode != 0 and "refusing to publish" in r.stderr
+    assert not (out / "screener.parquet").exists()

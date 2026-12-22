@@ -39,8 +39,8 @@ jobs:
             --select cvm_tickers,cvm_statements,cvm_share_count,cvm_fii_monthly,cvm_fii_registry
       - name: Build the warehouse and the public screener snapshot
         run: |
-          copilot synthetic > /dev/null
-          (cd dbt && dbt build --profiles-dir .)
+          # never generate the fictional portfolio here: it would overwrite the real prices in the lake
+          (cd dbt && dbt build --profiles-dir . -s +mart_screener)
           copilot export-public --out snapshots
       - name: Publish the snapshot (the app redeploys from it)
         run: |

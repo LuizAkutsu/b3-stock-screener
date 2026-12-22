@@ -43,6 +43,7 @@ def main(argv: list[str] | None = None) -> None:
 
     pe = sub.add_parser("export-public", help="write the public screener snapshot")
     pe.add_argument("--out", default="snapshots")
+    pe.add_argument("--min-rows", type=int, default=1000, help="refuse to publish fewer assets than this")
 
     args = p.parse_args(argv)
     st = get_settings()
@@ -70,7 +71,7 @@ def main(argv: list[str] | None = None) -> None:
     elif args.cmd == "export-public":
         from copilot.marts import export_public
 
-        out = export_public(st, args.out)
+        out = export_public(st, args.out, args.min_rows)
     elif args.cmd == "export-marts":
         from copilot.marts import export
 

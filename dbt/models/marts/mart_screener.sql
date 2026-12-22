@@ -45,7 +45,7 @@ select
     c.p_l,
     case when t.type = 'FII' then f.p_vp else c.p_vp end as p_vp,
     case when t.type = 'FII' then f.dividend_yield else c.dividend_yield end as dividend_yield,
-    c.roe, c.roic, c.ebit_margin, c.net_margin, c.revenue_cagr, c.net_debt_ebit, c.earnings_yield,
+    c.roe, c.roic, c.ebit_margin, c.net_margin, c.revenue_cagr, c.net_debt_ebit, c.net_debt_equity, c.earnings_yield,
     c.enterprise_value,
     case when t.type = 'FII' then f.fii_ref_date else c.ttm_end end as ttm_end,
     coalesce(c.is_financial, false) as is_financial
