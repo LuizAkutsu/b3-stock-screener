@@ -15,10 +15,13 @@ COLUMNS = {
     "quality_value_score": "Quality & value score", "value_score": "Value score",
     "profitability_score": "Profitability score", "strength_score": "Strength score", "f_score": "F-Score",
     "gross_profitability": "Gross profit / assets", "asset_growth": "Asset growth",
+    "graham_margin": "Graham margin", "bazin_margin": "Bazin margin", "gordon_margin": "Gordon margin",
+    "roe_5y": "ROE (5y avg)", "dividend_yield_5y": "Dividend yield (5y avg)",
 }
 PCT = ["dividend_yield", "roe", "roic", "ebit_margin", "net_margin", "revenue_cagr", "earnings_yield",
        "quality_value_score", "value_score", "profitability_score", "strength_score",
-       "gross_profitability", "asset_growth"]
+       "gross_profitability", "asset_growth", "graham_margin", "bazin_margin", "gordon_margin", "roe_5y",
+       "dividend_yield_5y"]
 
 
 @st.cache_data(ttl=3600)
@@ -142,6 +145,11 @@ def render(folder: str | Path) -> None:
             "shares outstanding by class times the official close; ROIC ≈ EBIT × (1 − 34%) / (equity + debt).\n"
             "- **FIIs**: P/B and 12-month yield from the CVM monthly report, matched to the ticker by ISIN.\n"
             "- **Magic formula**: Joel Greenblatt's ranking, the sum of the ranks of earnings yield (EBIT / enterprise "
-            "value) and ROIC; banks and insurers are left out, as in the original method.\n\n"
+            "value) and ROIC; banks and insurers are left out, as in the original method.\n"
+            "- **Quality & value score**: average of value, profitability and strength percentiles among liquid "
+            "companies; for FIIs, only price-to-NAV and yield, ranked among FIIs.\n"
+            "- **Margins**: how far a fair-value reference is above (+) or below (−) the price. Graham: P/E 15 × P/B "
+            "1.5. Bazin: five-year average dividend over the long IPCA+ real rate. Gordon: fair P/B from the "
+            "five-year average ROE, growth equal to inflation and a 5% equity risk premium.\n\n"
             "Figures are approximations from public filings, for study only. Not investment advice."
         )
