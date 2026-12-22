@@ -12,6 +12,19 @@ live in spreadsheet formulas (average price, target allocation, contribution ord
 > This repository runs on a **fictional portfolio**. Real positions and balances live in a separate private repository
 > that reuses this code; nothing personal is ever committed here.
 
+## Quality & value score
+
+One score per company, built only from signals with published evidence, each a percentile among liquid B3 companies:
+
+| Pillar | Signals | Source |
+|---|---|---|
+| Value | EBIT/EV, book-to-market | Greenblatt; Fama & French (1992) |
+| Profitability | gross profit / assets, ROIC | Novy-Marx (2013); Greenblatt |
+| Strength | F-Score, low asset growth | Piotroski (2000); Fama & French (2015) |
+
+Pillars weigh the same, so no weight is fitted to the past. Banks and insurers use E/P, book-to-market and ROE.
+It has not been backtested on B3 here, and it is not investment advice.
+
 ## Architecture
 
 ```mermaid

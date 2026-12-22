@@ -92,6 +92,12 @@ def export_public(settings: Settings, out: str | Path, min_rows: int = MIN_PUBLI
         "Mrg. Líq.": screener["net_margin"], "ROIC": screener["roic"], "ROE": screener["roe"],
         "Liq.2meses": screener["avg_volume_brl"], "Dív.Líq/ Patrim.": screener["net_debt_equity"],
         "Cresc. Rec.5a": screener["revenue_cagr"], "Data": screener["trade_date"].astype(str).str[:10],
+        # beyond Fundamentus: the evidence-based score (int_company_score.sql) and what goes into it
+        "Score": screener["quality_value_score"], "Score Valor": screener["value_score"],
+        "Score Rentab.": screener["profitability_score"], "Score Solidez": screener["strength_score"],
+        "F-Score": screener["f_score"], "F-Score sinais": screener["f_signals"],
+        "EBIT/EV": screener["earnings_yield"], "Lucro Bruto/Ativos": screener["gross_profitability"],
+        "Cresc. Ativos": screener["asset_growth"],
     })
     fundamentus = fundamentus[screener["type"].isin(["Stock", "Unit", "FII"]).values]
     fundamentus.round(6).to_csv(folder / "fundamentus.csv", index=False, encoding="utf-8")

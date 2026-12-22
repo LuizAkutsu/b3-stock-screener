@@ -21,7 +21,7 @@ BASE = "https://dados.cvm.gov.br/dados"
 STATEMENTS = ("BPA", "BPP", "DRE", "DFC_MD", "DFC_MI")
 
 # Bump when the parsing or filtering changes: already-downloaded files are then reprocessed.
-STATEMENTS_PARSER = "3"
+STATEMENTS_PARSER = "4"
 
 # Only the lines the fundamentals need: keeps the lake small and the private repo light.
 # Banks and insurers use another chart of accounts (equity is 2.07 or 2.08, not 2.03), so the top-level lines
@@ -44,8 +44,9 @@ def keep_lines(df: pd.DataFrame, statement: str) -> pd.DataFrame:
     if statement == "DRE":
         parent = (code.str.count(r"\.") == 2) & df["account_name"].fillna("").str.contains(PARENT_NAME)
         return df[code.str.startswith("3") & ((code.str.count(r"\.") <= 1) | parent)]
-    # cash flow: dividends and interest on capital paid, inside financing activities
-    return df[code.str.startswith("6.03") & df["account_name"].fillna("").str.contains(DIVIDEND_NAME)]
+    # cash flow: operating cash flow, plus dividends and interest on capital paid inside financing activities
+    paid = code.str.startswith("6.03") & df["account_name"].fillna("").str.contains(DIVIDEND_NAME)
+    return df[paid | code.eq("6.01")]
 
 
 def _read_csv(zf: zipfile.ZipFile, name: str) -> pd.DataFrame:
@@ -181,19 +182,29 @@ def parse_statement(df: pd.DataFrame, doc: str, statement: str) -> pd.DataFrame:
     )
 
 
+def _statements(zf: zipfile.ZipFile, doc: str, scope: str) -> pd.DataFrame:
+    frames = []
+    for st in STATEMENTS:
+        try:
+            name = _find(zf, f"_{st.lower()}_{scope}_")
+        except FileNotFoundError:
+            continue
+        kind = "DFC" if st.startswith("DFC") else st
+        frames.append(keep_lines(parse_statement(_read_csv(zf, name), doc, kind), kind))
+    return pd.concat(frames, ignore_index=True) if frames else pd.DataFrame(columns=["cnpj"])
+
+
+def prefer_consolidated(con: pd.DataFrame, ind: pd.DataFrame) -> pd.DataFrame:
+    """Companies without subsidiaries (Sanepar, for one) only file individual statements."""
+    only_ind = ind[~ind["cnpj"].isin(con["cnpj"])]
+    return pd.concat([con, only_ind], ignore_index=True) if len(only_ind) else con
+
+
 def ingest_statements(settings: Settings, doc: str, year: int) -> int:
     doc_l = doc.lower()
     zf, sha = _fetch_zip(settings, f"cvm_{doc_l}",
                          f"{BASE}/CIA_ABERTA/DOC/{doc}/DADOS/{doc_l}_cia_aberta_{year}.zip")
-    frames = []
-    for st in STATEMENTS:
-        try:
-            name = _find(zf, f"_{st.lower()}_con_")
-        except FileNotFoundError:
-            continue
-        parsed = parse_statement(_read_csv(zf, name), doc, "DFC" if st.startswith("DFC") else st)
-        frames.append(keep_lines(parsed, "DFC" if st.startswith("DFC") else st))
-    df = pd.concat(frames, ignore_index=True)
+    df = prefer_consolidated(_statements(zf, doc, "con"), _statements(zf, doc, "ind"))
     write_lake(settings, "cvm_statements", f"{doc_l}_{year}", df, contracts.cvm_statements, source_sha256=sha,
                parser_version=STATEMENTS_PARSER)
     shares = parse_share_count(_read_csv(zf, _find(zf, "composicao_capital")), doc)

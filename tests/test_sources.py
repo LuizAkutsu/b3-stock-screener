@@ -185,3 +185,16 @@ def test_cvm_share_count_and_fii_registry():
                                                "Codigo_ISIN": [" brkncrctf000 "], "Data_Referencia": ["2026-10-01"]}))
     assert reg["isin"].tolist() == ["BRKNCRCTF000"]
     contracts.cvm_fii_registry.validate(reg)
+
+
+def test_individual_statements_only_fill_companies_without_consolidated():
+    import pandas as pd
+
+    from copilot.sources.cvm import keep_lines, prefer_consolidated
+
+    con = pd.DataFrame({"cnpj": ["A"], "v": [1]})
+    ind = pd.DataFrame({"cnpj": ["A", "B"], "v": [9, 2]})
+    assert prefer_consolidated(con, ind)["v"].tolist() == [1, 2]
+    dfc = pd.DataFrame({"account_code": ["6.01", "6.01.01", "6.03.05", "6.03.06"],
+                        "account_name": ["Caixa Operacional", "Ajustes", "Dividendos pagos", "Empréstimos"]})
+    assert keep_lines(dfc, "DFC")["account_code"].tolist() == ["6.01", "6.03.05"]

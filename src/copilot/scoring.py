@@ -5,7 +5,9 @@ Wallet score  how far the asset is below its target:   clamp((target - weight) /
 Avg-price     how cheap it is against your average price (L = price vs average, signed)
               if no asset trades below its average:   (max L - L) / (max L - min L)
               otherwise:                              clamp(-L, 0, 0.2) / 0.2
-Fund score    min-max normalized fundamentals with sector weights
+Fund score    quality_value_score from int_company_score.sql: value, profitability and financial strength,
+              percentiles against the whole liquid market. The original formula stays as a fallback:
+              min-max normalized fundamentals with sector weights
               banks, insurers, digital banks: P/VP (lower is better) .2, DY .3, ROE .3, growth .2
               everyone else: EBIT margin .15, ROIC .25, ROE .25, DY .2, growth .15
               (a weight drops out of the denominator when its metric is missing or not positive,
@@ -42,6 +44,9 @@ def price_vs_avg(price: pd.Series, avg: pd.Series) -> pd.Series:
 
 
 def fund_score(f: pd.DataFrame) -> pd.Series:
+    """The evidence-based score when the warehouse provides it, else the original spreadsheet formula."""
+    if "quality_value_score" in f and f["quality_value_score"].notna().any():
+        return f["quality_value_score"].astype(float)
     pvp, dy, roe, roic, ebit, growth = (f[c] for c in ("p_vp", "dividend_yield", "roe", "roic", "ebit_margin",
                                                         "revenue_cagr"))
     has_pvp, has_growth = pvp.gt(0), growth.gt(0)

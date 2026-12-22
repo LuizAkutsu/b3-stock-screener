@@ -29,6 +29,8 @@ minority as (
 select
     l.cnpj,
     max(l.period_end) as balance_date,
+    max(case when l.statement = 'BPA' and l.account_code = '1' then l.value_brl end) as total_assets,
+    max(p.value_brl) as total_assets_1y,
     max(e.value_brl) as equity_total,
     -- banks and insurers file equity outside 2.03 (another chart of accounts)
     coalesce(max(e.account_code) <> '2.03', false) as is_financial,
@@ -40,4 +42,12 @@ select
 from lines l
 left join equity_line e on e.cnpj = l.cnpj
 left join minority m on m.cnpj = l.cnpj
+left join (
+    select cnpj, period_end, max(value_brl) as value_brl
+    from {{ ref('stg_cvm_statements') }}
+    where statement = 'BPA' and account_code = '1'
+    group by cnpj, period_end
+) p
+    on p.cnpj = l.cnpj
+   and p.period_end = last_day((l.period_end - interval 1 year)::date)
 group by l.cnpj

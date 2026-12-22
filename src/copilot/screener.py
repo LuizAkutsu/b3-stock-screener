@@ -12,8 +12,13 @@ COLUMNS = {
     "market_cap": "Market cap", "p_l": "P/E", "p_vp": "P/B", "dividend_yield": "Dividend yield", "roe": "ROE",
     "roic": "ROIC", "ebit_margin": "EBIT margin", "net_margin": "Net margin", "revenue_cagr": "Revenue CAGR",
     "net_debt_ebit": "Net debt / EBIT", "earnings_yield": "Earnings yield",
+    "quality_value_score": "Quality & value score", "value_score": "Value score",
+    "profitability_score": "Profitability score", "strength_score": "Strength score", "f_score": "F-Score",
+    "gross_profitability": "Gross profit / assets", "asset_growth": "Asset growth",
 }
-PCT = ["dividend_yield", "roe", "roic", "ebit_margin", "net_margin", "revenue_cagr", "earnings_yield"]
+PCT = ["dividend_yield", "roe", "roic", "ebit_margin", "net_margin", "revenue_cagr", "earnings_yield",
+       "quality_value_score", "value_score", "profitability_score", "strength_score",
+       "gross_profitability", "asset_growth"]
 
 
 @st.cache_data(ttl=3600)

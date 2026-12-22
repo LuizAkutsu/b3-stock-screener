@@ -12,12 +12,13 @@ lines as (
     select cnpj, doc, period_end, is_ytd,
         case
             when statement = 'DRE' and account_code = '3.01' then 'revenue'
+            when statement = 'DRE' and account_code = '3.03' then 'gross_profit'
             when statement = 'DRE' and account_code = '3.05' then 'ebit'
             when statement = 'DRE' and depth = 1 and name like 'lucro%consolidado%' then 'net_income_total'
             when statement = 'DRE' and account_code = '3.11' then 'net_income_code'
             when statement = 'DRE' and depth = 2 and name like '%controladora%'
                  and name not like '%nao controlador%' then 'net_income_parent'
-            when statement = 'DFC' then 'dividends_paid'
+            when statement = 'DFC' and account_code like '6.03%' then 'dividends_paid'
         end as metric,
         value_brl
     from named
@@ -29,6 +30,9 @@ by_period as (
     from lines
     where metric is not null
     group by cnpj, period_end, metric
+    -- some filings leave the controlling-shareholders line at zero: treat it as missing, so the consolidated
+    -- result is used for the whole twelve months instead of mixing the two
+    having not (metric = 'net_income_parent' and sum(value_brl) = 0)
 ),
 latest as (
     select cnpj, max(period_end) as period_end
@@ -54,6 +58,7 @@ select
     cnpj,
     period_end as ttm_end,
     max(case when metric = 'revenue' then value end) as revenue_ttm,
+    max(case when metric = 'gross_profit' then value end) as gross_profit_ttm,
     max(case when metric = 'ebit' then value end) as ebit_ttm,
     coalesce(max(case when metric = 'net_income_parent' then value end),
              max(case when metric = 'net_income_total' then value end),

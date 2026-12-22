@@ -12,8 +12,10 @@ select
     c.net_margin,
     c.roic,
     c.roe,
-    c.revenue_cagr
+    c.revenue_cagr,
+    s.value_score, s.profitability_score, s.strength_score, s.quality_value_score, s.f_score
 from {{ ref('assets') }} a
 left join {{ ref('stg_cvm_tickers') }} t using (ticker)
 left join {{ ref('int_company_fundamentals') }} c on c.cnpj = t.cnpj
+left join {{ ref('int_company_score') }} s on s.cnpj = t.cnpj
 left join {{ ref('int_fii_match') }} fii using (ticker)

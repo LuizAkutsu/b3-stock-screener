@@ -43,8 +43,8 @@ company as (
         s.cnpj,
         (s.on_outstanding * coalesce(cp.on_price, cp.pn_price)
           + s.pn_outstanding * coalesce(cp.pn_price, cp.on_price)) * sc.factor as market_cap,
-        f.revenue_ttm, f.ebit_ttm, f.net_income_ttm, f.dividends_ttm, f.ttm_end,
-        b.equity_parent, b.equity_total, b.gross_debt, b.cash, b.is_financial,
+        f.revenue_ttm, f.gross_profit_ttm, f.ebit_ttm, f.net_income_ttm, f.dividends_ttm, f.ttm_end,
+        b.equity_parent, b.equity_total, b.gross_debt, b.cash, b.is_financial, b.total_assets, b.total_assets_1y,
         g.revenue_cagr
     from {{ ref('stg_cvm_share_count') }} s
     join company_prices cp using (cnpj)
@@ -69,5 +69,9 @@ select
     market_cap + coalesce(gross_debt, 0) - coalesce(cash, 0) as enterprise_value,
     ebit_ttm / nullif(market_cap + coalesce(gross_debt, 0) - coalesce(cash, 0), 0) as earnings_yield,
     (coalesce(gross_debt, 0) - coalesce(cash, 0)) / nullif(ebit_ttm, 0) as net_debt_ebit,
-    (coalesce(gross_debt, 0) - coalesce(cash, 0)) / nullif(equity_total, 0) as net_debt_equity
+    (coalesce(gross_debt, 0) - coalesce(cash, 0)) / nullif(equity_total, 0) as net_debt_equity,
+    gross_profit_ttm / nullif(total_assets, 0) as gross_profitability,
+    total_assets / nullif(total_assets_1y, 0) - 1 as asset_growth,
+    net_income_ttm / nullif(market_cap, 0) as earnings_to_price,
+    equity_parent / nullif(market_cap, 0) as book_to_market
 from company
