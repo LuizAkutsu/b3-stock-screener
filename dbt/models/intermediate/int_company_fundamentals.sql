@@ -31,11 +31,12 @@ raw_cap as (
     left join {{ ref('int_company_balance') }} b using (cnpj)
 ),
 share_scale as (
-    -- Some companies file share counts in thousands and the file has no unit column. A price-to-book below 0.02
-    -- does not happen in practice; when x1000 brings it into a sane range, the count was in thousands.
+    -- Some companies file share counts in thousands and the file has no unit column. A price-to-book closer to zero
+    -- than 0.02 does not happen in practice (negative equity included); when x1000 brings it into a sane range, the
+    -- count was in thousands. When it does not, the count is unusable: no market cap, no multiples.
     select cnpj,
-        case when equity_parent > 0 and cap / equity_parent < 0.02 and cap * 1000 / equity_parent between 0.02 and 50
-             then 1000 else 1 end as factor
+        case when equity_parent is null or equity_parent = 0 or abs(cap / equity_parent) >= 0.02 then 1
+             when abs(cap * 1000 / equity_parent) between 0.02 and 50 then 1000 end as factor
     from raw_cap
 ),
 company as (
