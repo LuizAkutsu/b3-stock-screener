@@ -7,6 +7,7 @@ from pathlib import Path
 import duckdb
 
 from copilot.settings import Settings
+from copilot.valuation import margins
 
 TABLES = {
     "asset_scores": "select * from mart_asset_scores",
@@ -82,6 +83,12 @@ def export_public(settings: Settings, out: str | Path, min_rows: int = MIN_PUBLI
     with_fundamentals = int(screener["p_vp"].notna().sum())
     if len(screener) < min_rows or with_fundamentals < min_rows // 4:
         raise RuntimeError(f"refusing to publish: {len(screener)} assets, {with_fundamentals} with fundamentals")
+    macro, macro_file = macro_snapshot(settings), folder / "macro.parquet"
+    if macro_file.exists():  # a source that is down today keeps its last published value
+        last = pd.read_parquet(macro_file).iloc[0].to_dict()
+        macro = {k: last.get(k) if v is None else v for k, v in macro.items()}
+    pd.DataFrame([macro]).to_parquet(macro_file, index=False)
+    screener = screener.join(margins(screener, macro))
     screener.to_parquet(folder / "screener.parquet", index=False)
     # Drop-in for the Fundamentus table in Google Sheets: same headers, fractions (0.1248 = 12.48%), dot decimals.
     # =IMPORTDATA("https://raw.githubusercontent.com/LuizAkutsu/b3-stock-screener/main/snapshots/fundamentus.csv";
@@ -100,11 +107,10 @@ def export_public(settings: Settings, out: str | Path, min_rows: int = MIN_PUBLI
         "Cresc. Ativos": screener["asset_growth"],
         "Empresa": screener["name"], "Tipo": screener["type"].map(
             {"Stock": "Ação", "Unit": "Unit", "FII": "FII", "ETF": "ETF", "BDR": "BDR"}),
+        # new columns go at the end: the sheet's formulas address this table by position range
+        "Margem Graham": screener["graham_margin"], "Margem Bazin": screener["bazin_margin"],
+        "Margem Gordon": screener["gordon_margin"], "DY médio 5a": screener["dividend_yield_5y"],
+        "ROE médio 5a": screener["roe_5y"],
     })
     fundamentus.round(6).to_csv(folder / "fundamentus.csv", index=False, encoding="utf-8")
-    macro, macro_file = macro_snapshot(settings), folder / "macro.parquet"
-    if macro_file.exists():  # a source that is down today keeps its last published value
-        last = pd.read_parquet(macro_file).iloc[0].to_dict()
-        macro = {k: last.get(k) if v is None else v for k, v in macro.items()}
-    pd.DataFrame([macro]).to_parquet(macro_file, index=False)
     return {"screener": len(screener)}

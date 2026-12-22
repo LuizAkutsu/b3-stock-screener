@@ -1,10 +1,11 @@
-"""The scoring rules must match the original spreadsheet, formula by formula."""
+"""Ranking, fair-value references and the monthly order."""
 
 import pandas as pd
 import pytest
 
 from copilot import allocation as orders
 from copilot import scoring as scores
+from copilot.valuation import margins
 
 
 def test_price_vs_avg_matches_column_L():
@@ -17,37 +18,33 @@ def test_price_vs_avg_matches_column_L():
 
 
 def _frame(**cols):
-    base = {"ticker": ["A", "B", "C"], "sector": ["Energia", "Energia", "Bancos"], "last_price": [10.0, 10.0, 10.0],
-            "avg_price": [10.0, 12.5, 9.0], "target_pct": [0.5, 0.3, 0.2], "weight_pct": [0.25, 0.3, 0.45],
-            "p_l": [8.0, 10.0, 6.0], "p_vp": [1.0, 2.0, 1.5], "dividend_yield": [0.05, 0.08, 0.1],
-            "roe": [0.15, 0.2, 0.18], "roic": [0.12, 0.1, None], "ebit_margin": [0.3, 0.2, None],
-            "revenue_cagr": [0.05, 0.1, -0.01]}
+    base = {"ticker": ["A", "B", "C"], "last_price": [10.0, 10.0, 10.0], "avg_price": [10.0, 12.5, 9.0],
+            "target_pct": [0.5, 0.3, 0.2], "weight_pct": [0.4, 0.2, 0.4], "quality_value_score": [0.2, 0.9, 1.0]}
     base.update(cols)
     return pd.DataFrame(base)
 
 
-def test_wallet_score_is_the_relative_gap_clamped():
+def test_priority_is_the_gap_tilted_by_fundamentals():
     out = scores.score(_frame())
-    assert out.wallet_score.tolist() == pytest.approx([0.5, 0.0, 0.0])
+    # same 10 pp gap: A x 0.7, B x 1.4; C is above target, so perfect fundamentals still score zero
+    assert out.total_score.tolist() == pytest.approx([0.5, 1.0, 0.0])
+    assert out["rank"].tolist() == [2, 1, 3]
 
 
-def test_avg_price_score_uses_the_cheapness_branch_when_something_is_below_average():
-    out = scores.score(_frame())
-    # B trades 20% below its average -> -L = 0.25, capped at 0.2 -> 1.0; A at its average -> 0; C above -> 0
-    assert out.avg_price_score.tolist() == pytest.approx([0.0, 1.0, 0.0])
+def test_missing_fund_score_is_neutral_and_average_price_does_not_matter():
+    out = scores.score(_frame(quality_value_score=[None, 0.5, 1.0], avg_price=[99.0, 1.0, 9.0]))
+    assert out.total_score.tolist() == pytest.approx([1.0, 1.0, 0.0])
 
 
-def test_bank_uses_the_financial_weights_and_skips_missing_growth():
-    out = scores.score(_frame())
-    # C: P/VP 1.5 within [1, 2] reversed -> .5; DY max -> 1; ROE .18 in [.15, .2] -> .6; growth < 0 drops out
-    expected = (0.5 * 0.2 + 1.0 * 0.3 + 0.6 * 0.3) / (0.2 + 0.3 + 0.3)
-    assert out.fund_score[2] == pytest.approx(expected)
-
-
-def test_no_fund_score_without_p_l_and_the_75_25_rule():
-    out = scores.score(_frame(p_l=[None, None, None]))
-    assert out.fund_score.isna().all()
-    assert out.total_score.max() == pytest.approx(1.0)
+def test_fair_value_margins():
+    df = pd.DataFrame({"p_l": [15.0, -3.0], "p_vp": [1.5, 1.0], "dividend_yield_5y": [0.07, 0.14],
+                       "roe_5y": [0.20, 0.01]})
+    out = margins(df, {"ipca_plus_long_pct": 7.0, "ipca_12m_pct": 5.0})
+    assert out.graham_margin[0] == pytest.approx(0) and pd.isna(out.graham_margin[1])
+    assert out.bazin_margin.tolist() == pytest.approx([0.0, 1.0])
+    ke = 1.07 * 1.05 - 1 + 0.05
+    assert out.gordon_margin[0] == pytest.approx(0.15 / (ke - 0.05) / 1.5 - 1)
+    assert out.gordon_margin[1] == -1  # returns below inflation: no value above zero
 
 
 def test_order_spends_whole_shares_within_budget_and_follows_the_gap():

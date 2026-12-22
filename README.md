@@ -90,8 +90,9 @@ Fundamentals are computed from CVM filings instead of scraped: trailing-twelve-m
 official close, dividends from the cash-flow statement. FIIs get P/VP and 12-month yield from the CVM monthly report,
 matched to their B3 ticker by ISIN.
 
-`mart_asset_scores` ranks every asset with three scores, each tested against the original spreadsheet formulas:
-distance to target allocation, price against your average price, and sector-weighted fundamentals.
+`mart_asset_scores` ranks every asset by `gap to target x (0.5 + fund score)`: new money goes to what is underweight and
+fundamentals tilt it by at most 50%. The distance to your average price is shown but does not count (see the
+disposition effect, Odean 1998). FIIs are scored on price-to-NAV and yield; ETFs and BDRs are neutral.
 `mart_contribution_order` turns the month's contribution into whole shares of the best-ranked assets still below
 target, split by their gap in R$.
 

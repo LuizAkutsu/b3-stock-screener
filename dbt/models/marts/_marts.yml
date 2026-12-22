@@ -16,7 +16,7 @@ models:
       - name: month
         tests: [unique, not_null]
   - name: mart_asset_scores
-    description: Wallet, average-price and fundamentals scores per asset, same formulas as the original sheet.
+    description: Buying priority per asset, from the gap to target tilted by fundamentals.
     columns:
       - name: ticker
         tests: [unique, not_null]

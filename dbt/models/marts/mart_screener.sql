@@ -47,7 +47,8 @@ select
     case when t.type = 'FII' then f.dividend_yield else c.dividend_yield end as dividend_yield,
     c.roe, c.roic, c.ebit_margin, c.net_margin, c.revenue_cagr, c.net_debt_ebit, c.net_debt_equity, c.earnings_yield,
     c.enterprise_value, c.gross_profitability, c.asset_growth,
-    s.f_score, s.f_signals, s.value_score, s.profitability_score, s.strength_score, s.quality_value_score,
+    s.f_score, s.f_signals, s.value_score, s.profitability_score, s.strength_score,
+    coalesce(s.quality_value_score, fs.fii_score) as quality_value_score, c.roe_5y, c.dividend_yield_5y,
     case when t.type = 'FII' then f.fii_ref_date else c.ttm_end end as ttm_end,
     coalesce(c.is_financial, false) as is_financial
 from typed t
@@ -59,4 +60,6 @@ left join {{ ref('int_company_score') }} s
     on s.cnpj = co.cnpj and t.type in ('Stock', 'Unit')
 left join {{ ref('int_fii_match') }} f
     on f.ticker = t.ticker and t.type = 'FII'
+left join {{ ref('int_fii_score') }} fs
+    on fs.ticker = t.ticker and t.type = 'FII'
 where t.type is not null

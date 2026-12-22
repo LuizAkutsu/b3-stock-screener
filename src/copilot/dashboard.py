@@ -177,11 +177,11 @@ def render(data: dict[str, pd.DataFrame], demo: bool) -> None:
     # ---------------------------------------------------------------- ranking
 
     with tab_rank:
-        st.caption("Same formulas as the original spreadsheet: wallet gap, price vs your average price and "
-                   "sector-weighted fundamentals from CVM filings.")
+        st.caption("Priority = gap to target x (0.5 + fundamentals score). Assets above target score zero; the "
+                   "distance to your average price is shown for reference only.")
         r = scores.sort_values("rank").copy()
-        num_cols = ["weight_pct", "target_pct", "price_vs_avg", "p_l", "p_vp", "dividend_yield", "roe", "wallet_score",
-                    "avg_price_score", "fund_score", "total_score"]
+        num_cols = ["weight_pct", "target_pct", "price_vs_avg", "p_l", "p_vp", "dividend_yield", "roe", "gap_score",
+                    "fund_score", "total_score"]
         r[num_cols] = r[num_cols].apply(pd.to_numeric, errors="coerce")
         table = pd.DataFrame({
             "#": r["rank"],
@@ -193,15 +193,15 @@ def render(data: dict[str, pd.DataFrame], demo: bool) -> None:
             "P/VP": r["p_vp"],
             "DY": r["dividend_yield"] * 100,
             "ROE": r["roe"] * 100,
-            "Wallet": r["wallet_score"],
-            "Avg price": r["avg_price_score"],
+            "Gap": r["gap_score"] * 100,
             "Fundamentals": r["fund_score"],
-            "Total": r["total_score"],
+            "Priority": r["total_score"],
         })
         def fmt(col: str, spec: str) -> None:
             table[col] = table[col].map(lambda v: "–" if pd.isna(v) else format(v, spec))
 
-        for col, spec in {"Weight": ".1f", "Target": ".1f", "vs avg price": "+.1f", "DY": ".1f", "ROE": ".1f"}.items():
+        specs = {"Weight": ".1f", "Target": ".1f", "vs avg price": "+.1f", "DY": ".1f", "ROE": ".1f", "Gap": ".1f"}
+        for col, spec in specs.items():
             fmt(col, spec)
             table[col] = table[col].where(table[col] == "–", table[col] + "%")
         fmt("P/L", ".1f")
@@ -211,10 +211,10 @@ def render(data: dict[str, pd.DataFrame], demo: bool) -> None:
         st.dataframe(
             styled, hide_index=True, width="stretch", height=36 * (len(r) + 1),
             column_config={c: st.column_config.ProgressColumn(min_value=0, max_value=1, format="%.2f") for c in
-                           ("Wallet", "Avg price", "Fundamentals", "Total")},
+                           ("Fundamentals", "Priority")},
         )
         st.caption("– means the metric does not apply (ETFs, FIIs without that figure) or the filing is missing; "
-                   "without fundamentals the total uses 75% wallet + 25% average price, as in the sheet.")
+                   "assets without a fundamentals score are treated as neutral (0.5).")
 
     # ---------------------------------------------------------------- net worth
 

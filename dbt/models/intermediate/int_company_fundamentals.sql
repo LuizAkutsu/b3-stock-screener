@@ -46,13 +46,14 @@ company as (
           + s.pn_outstanding * coalesce(cp.pn_price, cp.on_price)) * sc.factor as market_cap,
         f.revenue_ttm, f.gross_profit_ttm, f.ebit_ttm, f.net_income_ttm, f.dividends_ttm, f.ttm_end,
         b.equity_parent, b.equity_total, b.gross_debt, b.cash, b.is_financial, b.total_assets, b.total_assets_1y,
-        g.revenue_cagr
+        g.revenue_cagr, h.roe_5y, h.dividends_5y
     from {{ ref('stg_cvm_share_count') }} s
     join company_prices cp using (cnpj)
     join share_scale sc using (cnpj)
     left join {{ ref('int_company_ttm') }} f using (cnpj)
     left join {{ ref('int_company_balance') }} b using (cnpj)
     left join {{ ref('int_company_growth') }} g using (cnpj)
+    left join {{ ref('int_company_history') }} h using (cnpj)
 )
 select
     cnpj,
@@ -66,6 +67,8 @@ select
     ebit_ttm * (1 - 0.34) / nullif(equity_total + gross_debt, 0) as roic,
     net_income_ttm / nullif(equity_parent, 0) as roe,
     revenue_cagr,
+    roe_5y,
+    dividends_5y / nullif(market_cap, 0) as dividend_yield_5y,
     coalesce(is_financial, false) as is_financial,
     market_cap + coalesce(gross_debt, 0) - coalesce(cash, 0) as enterprise_value,
     ebit_ttm / nullif(market_cap + coalesce(gross_debt, 0) - coalesce(cash, 0), 0) as earnings_yield,
