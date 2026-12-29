@@ -18,7 +18,7 @@ jobs:
         with:
           python-version: "3.12"
           cache: pip
-      - run: pip install -e ".[dev,app,pipeline]"
+      - run: pip install -e ".[dev,app,pipeline,mcp]"
       - name: Lint
         run: ruff check .
       - name: Unit tests (parsers and contracts)
