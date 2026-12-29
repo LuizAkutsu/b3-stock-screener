@@ -1,8 +1,9 @@
-# B3 Stock Screener
+# B3 Stock Screener + MCP Server
 
 **Live app: [b3-stock-screener.streamlit.app](https://b3-stock-screener.streamlit.app)**
 
-A free screener for every stock, FII, ETF and BDR listed on B3, with fundamentals computed from official CVM filings, plus the data platform behind it.
+A free screener for every stock, FII, ETF and BDR listed on B3, with fundamentals computed from official CVM filings, plus the data platform behind it and an
+**MCP (Model Context Protocol) server** that lets AI assistants query the same governed numbers.
 
 
 It started as a personal investment data platform that replaced a 17-tab spreadsheet. Official Brazilian market data is ingested on a
@@ -24,6 +25,33 @@ One score per company, built only from signals with published evidence, each a p
 
 Pillars weigh the same, so no weight is fitted to the past. Banks and insurers use E/P, book-to-market and ROE.
 It has not been backtested on B3 here, and it is not investment advice.
+
+## MCP server
+
+Ask Claude, or any MCP client, "which liquid companies trade below 10x earnings with ROE above 15%?" and it calls the
+same snapshot the app uses.
+
+| Primitive | Name | What it does |
+|---|---|---|
+| Tool | `search_assets` | company name to ticker |
+| Tool | `screen_assets` | filter and rank the market by metric ranges |
+| Tool | `compare_assets` | every metric for one to eight tickers |
+| Resource | `b3://metrics` | definition and unit of each metric |
+| Prompt | `company_review` | structured reading of one company |
+
+- **No free-form SQL.** The model picks from a closed list of metrics; anything else is refused by the schema.
+- **Read only.** The server reads the public snapshot and never touches portfolio data.
+- **Dated answers.** Prices and fundamentals carry their own dates; a missing metric is returned as null, not guessed.
+- **Useful errors.** An unknown ticker comes back with close matches, so the model can correct itself.
+
+```bash
+git clone https://github.com/LuizAkutsu/b3-stock-screener && cd b3-stock-screener
+python3 -m venv .venv && .venv/bin/pip install -e ".[mcp]"
+claude mcp add b3-screener -- "$PWD/.venv/bin/b3-mcp"      # Claude Code, over stdio
+.venv/bin/b3-mcp --http                                    # or Streamable HTTP on 127.0.0.1:8000/mcp
+```
+
+Design decisions and limits: [docs/mcp.md](docs/mcp.md).
 
 ## Architecture
 
@@ -52,6 +80,14 @@ flowchart TB
     CON -- valid --> LAKE --> STG --> INT --> MART
     STG --> FUND --> MART
     CON -- broken --> Q
+    subgraph A[4 · Serving]
+        SNAP[(public snapshot<br/>parquet)]
+        APP[Streamlit app]
+        MCP[MCP server<br/>read-only tools]
+    end
+    MART --> SNAP
+    SNAP --> APP
+    SNAP --> MCP --> LLM[Claude and other<br/>MCP clients]
     DAG[Dagster<br/>schedules · inbox sensor · lineage] -.orchestrates.-> I
     DAG -.-> W
 ```
@@ -126,7 +162,10 @@ tests/                parser and contract tests
 - [x] Phase 1b · Streamlit app: allocation vs target, an interactive monthly order, ranking, net worth, theses
 - [x] Public app · market-wide screener (≈590 stocks and FIIs, CVM-based fundamentals, Greenblatt magic formula, macro rates), refreshed every weekday
 - [ ] Phase 2 · budget buckets, goals with Monte Carlo, dividends, tax, returns vs CDI and IBOV
-- [ ] Phase 3 · GenAI: investment theses as code, material-fact monitor (RAG) and a read-only portfolio agent
+- [x] Phase 3a · MCP server: read-only tools over the public snapshot
+- [ ] Phase 3b · MCP evaluation set: does the model pick the right tool and quote the right number?
+- [ ] Phase 3c · remote MCP server with authentication
+- [ ] Phase 3d · GenAI: investment theses as code, material-fact monitor (RAG) and a read-only portfolio agent
 
 ## Disclaimer
 
